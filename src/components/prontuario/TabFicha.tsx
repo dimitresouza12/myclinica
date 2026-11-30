@@ -23,6 +23,7 @@ import { registrarPesoDaFicha } from '@/lib/vet/storage'
 import { getSpecialtyConfig, CLINIC_TYPE_LABELS } from '@/lib/specialtyConfig'
 import { SelectMenu } from '@/components/ui/SelectMenu'
 import { CidSearch } from './CidSearch'
+import { MedidasUsgPanel } from './MedidasUsgPanel'
 import { ObstetricoUsgCalc } from './ObstetricoUsgCalc'
 import { USG_MODELOS, findUsgModelo, aplicarUsgModelo } from '@/lib/medico/usgModelos'
 import { rehydrateMap, rehydrateValue } from './fichaRehydrate'
@@ -657,6 +658,9 @@ export function TabFicha({ patient, record, clinic, clinicId, onSaved, onDraftCh
               options={USG_MODELOS.map(m => ({ value: m.id, label: m.label }))} />
             <span className={styles.fieldHelp}>Preenche Técnica, Achados e Conclusão com o texto normal do exame. Edite o que mudou e complete os campos ___.</span>
           </div>
+        )}
+        {viewArea === 'medico' && medicoSub === 'Radiologia / Ultrassonografia' && (
+          <MedidasUsgPanel onInsert={t => setE('e-achados', clinicalExam['e-achados']?.trim() ? `${clinicalExam['e-achados'].trimEnd()}\n${t}` : t)} />
         )}
         {viewArea === 'medico' && medicoSub === 'Radiologia / Ultrassonografia' && (
           <ObstetricoUsgCalc onInsert={t => setE('e-conclusao', clinicalExam['e-conclusao']?.trim() ? `${clinicalExam['e-conclusao'].trimEnd()}\n${t}` : t)} />

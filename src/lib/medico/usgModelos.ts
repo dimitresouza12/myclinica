@@ -144,3 +144,22 @@ export function aplicarUsgModelo(m: UsgModelo, atual: Campos): { campos: Require
   const conflito = Boolean(atual['e-tecnica']?.trim() || atual['e-achados']?.trim() || atual['e-conclusao']?.trim())
   return { campos: { 'e-tecnica': m.tecnica, 'e-achados': m.achados, 'e-conclusao': m.conclusao }, conflito }
 }
+
+/** Orientações de preparo entregues ao paciente por tipo de exame (ponto de partida: cada serviço ajusta o protocolo). */
+export const USG_PREPARO: Record<string, string> = {
+  abdome_total: 'Jejum de 6 a 8 horas (pode tomar água). Evite alimentos que causam gases no dia anterior. Para avaliar a bexiga, chegue com ela cheia: beba 4 copos de água 1 hora antes e não urine.',
+  abdome_superior: 'Jejum de 6 a 8 horas (pode tomar água). Evite alimentos que causam gases no dia anterior.',
+  rins_vias: 'Beba 4 copos de água cerca de 1 hora antes do exame e não urine até ser examinado(a). Jejum não é necessário.',
+  prostata: 'Beba 4 copos de água cerca de 1 hora antes e não urine até o exame, com a bexiga cheia.',
+  pelvico: 'Beba 4 copos de água cerca de 1 hora antes e não urine até o exame, com a bexiga cheia.',
+  transvaginal: 'Não é preciso jejum. Esvazie a bexiga antes do exame. Traga a data da última menstruação.',
+  obstetrico_1tri: 'Até a 10ª semana, o exame pode ser feito com a bexiga cheia (beba 4 copos de água 1 hora antes). Traga a data da última menstruação e ultrassons anteriores.',
+  obstetrico: 'Não é preciso preparo especial. Traga o cartão de pré-natal e ultrassons anteriores.',
+  tireoide: 'Sem preparo. Evite colar, gola alta ou lenço no pescoço.',
+  mamas: 'Sem preparo. Evite cremes ou talco nas mamas no dia. Traga exames de mama anteriores.',
+  partes_moles: 'Sem preparo. Traga exames anteriores da região.',
+  musculoesqueletico: 'Sem preparo. Use roupa que deixe a região fácil de examinar e traga exames anteriores.',
+  doppler_venoso_mmii: 'Sem preparo. Use roupa que deixe as pernas expostas.',
+  doppler_carotidas: 'Sem preparo. Evite colar e gola alta.',
+  bolsa_escrotal: 'Sem preparo. Traga exames anteriores.',
+}
