@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import styles from './TabFicha.module.css'
+import btn from '@/components/ui/button.module.css'
 import { hojeBrasil } from '@/lib/brasilDate'
 import { igPorCcn, igPorBiometria, pesoFetalHadlock, dppPorIg, dataBR } from '@/lib/medico/obstetricoUsg'
 
@@ -45,7 +46,7 @@ export function ObstetricoUsgCalc({ onInsert }: { onInsert: (text: string) => vo
       {linhas.length > 0
         ? <>
             {linhas.map(l => <p key={l} className={styles.calcResult}>{l}</p>)}
-            <button type="button" onClick={() => onInsert(linhas.join(' '))}>Inserir na conclusão</button>
+            <button type="button" className={btn.secondary} onClick={() => onInsert(linhas.join(' '))}>Inserir na conclusão</button>
           </>
         : <p className={styles.calcHint}>Informe o CCN, ou DBP, CC, CA e CF em milímetros. Percentil de peso não é calculado: confira na tabela de referência da clínica.</p>}
     </div>

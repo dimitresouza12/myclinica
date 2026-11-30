@@ -118,6 +118,7 @@ export function TabDocumentos({ patient, contractText, planItems = [] }: Props) 
     setPickedType(t)
     setEditorOpen(false)
     setBodyRequest(null)
+    setExportError(null)
   }
   // Trocou de profissional/área e o tipo escolhido não existe mais na lista → cai no primeiro.
   const selectedType: DocumentTemplateType = DOC_TYPES.some(d => d.type === pickedType)

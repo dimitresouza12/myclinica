@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import styles from './TabFicha.module.css'
+import btn from '@/components/ui/button.module.css'
 import { ORGAOS_USG, lerMedida, textoMedida } from '@/lib/medico/medidasUsg'
 import { USG_MODELOS, USG_PREPARO } from '@/lib/medico/usgModelos'
 import { SelectMenu } from '@/components/ui/SelectMenu'
@@ -48,7 +49,7 @@ export function MedidasUsgPanel({ onInsert }: { onInsert: (text: string) => void
         {medida
           ? <p className={styles.calcResult}>{textoMedida(medida)}</p>
           : <p className={styles.calcHint}>Informe as medidas em cm. Com as três, o volume é calculado (elipsoide). O texto entra nos Achados.</p>}
-        <button type="button" onClick={inserir}>Inserir nos achados</button>
+        <button type="button" className={btn.secondary} onClick={inserir}>Inserir nos achados</button>
       </div>
       <div className={styles.field} style={{ marginBottom: '0.75rem' }}>
         <label>Preparo do paciente</label>
@@ -57,7 +58,7 @@ export function MedidasUsgPanel({ onInsert }: { onInsert: (text: string) => void
         {preparo && (
           <>
             <p className={styles.calcResult} style={{ fontWeight: 400 }}>{preparo}</p>
-            <button type="button" onClick={copiar}>Copiar orientações</button>
+            <button type="button" className={btn.secondary} onClick={copiar}>Copiar orientações</button>
           </>
         )}
       </div>
