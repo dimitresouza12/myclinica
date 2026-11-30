@@ -74,6 +74,27 @@ export const VET_TERMO_BODY =
   p('Estou ciente dos custos envolvidos: [valor / condições].') +
   p('Local e data: [cidade], [data]. Assinatura do tutor: ______________________________')
 
+export const VET_TERMO_ANESTESIA_CIRURGIA_BODY =
+  p('Eu, [nome do tutor], portador(a) do documento [identificação], tutor(a) do animal [nome do animal], espécie [espécie], raça [raça], idade [idade], peso [peso] kg, autorizo a realização do procedimento descrito abaixo, após ser informado(a) pelo(a) médico(a) veterinário(a) responsável.') +
+  section('Procedimento e anestesia', '[Cirurgia ou procedimento, técnica anestésica prevista (sedação, anestesia geral, local ou epidural) e finalidade.]') +
+  section('Riscos informados', 'Todo procedimento com anestesia envolve risco, mesmo em animais saudáveis, inclusive reações adversas aos fármacos, complicações cirúrgicas e, em casos raros, óbito. Riscos próprios deste caso: [descreva: idade, doença prévia, raça braquicefálica, urgência etc.].') +
+  section('Exames pré-operatórios', '[Exames realizados ou recusados pelo tutor: hemograma, bioquímico, ECG, outros.] Fui informado(a) de que a recusa de exames pode aumentar o risco.') +
+  section('Jejum e cuidados', 'Informei que o animal cumpriu o jejum orientado: [sim / não]. Recebi as orientações de cuidados antes e depois do procedimento e do retorno: [descreva].') +
+  section('Custos', '[Valor estimado e condições. Intercorrências e internação podem gerar custos adicionais, que serão comunicados.]') +
+  p('Autorizo a equipe a adotar as condutas que se mostrarem necessárias durante o procedimento para preservar a vida e o bem-estar do animal: [sim / não].') +
+  p('Local e data: [cidade], [data]. Assinatura do tutor: ______________________________') +
+  p('Médico(a) veterinário(a) responsável: ______________________________ CRMV: [número]')
+
+export const VET_TERMO_EUTANASIA_BODY =
+  p('Eu, [nome do tutor], portador(a) do documento [identificação], tutor(a) e responsável legal pelo animal [nome do animal], espécie [espécie], raça [raça], idade [idade], solicito e autorizo a eutanásia do animal, após avaliação e orientação do(a) médico(a) veterinário(a) responsável.') +
+  section('Motivo', '[Diagnóstico, prognóstico e justificativa clínica, e alternativas de tratamento apresentadas ao tutor.]') +
+  section('Método', 'A eutanásia será realizada por método que causa perda de consciência rápida e sem sofrimento, conforme as normas do Conselho Federal de Medicina Veterinária: [descreva o protocolo, sedação prévia e agente eutanásico].') +
+  section('Declarações do tutor', 'Declaro que sou o único responsável legal pelo animal, que fui informado(a) sobre o procedimento, sua irreversibilidade e as alternativas, que tive oportunidade de esclarecer dúvidas e que a decisão é livre e consciente.') +
+  section('Destinação do corpo', '( ) Cremação coletiva<br>( ) Cremação individual com devolução das cinzas<br>( ) Retirada do corpo pelo tutor<br>( ) Outra: [descreva]') +
+  p('Custos: [valor e condições].') +
+  p('Local e data: [cidade], [data]. Assinatura do tutor: ______________________________') +
+  p('Médico(a) veterinário(a) responsável: ______________________________ CRMV: [número]')
+
 // ── Estética (TCLE e termo de uso de imagem) ─────────────────────────────────
 
 export const ESTETICA_TCLE_BODY =
