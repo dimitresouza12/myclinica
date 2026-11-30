@@ -1,4 +1,6 @@
 'use client'
+import { LAUDO_VET_MODELOS, findLaudoVetModelo } from '@/lib/vet/laudoModelos'
+import { arquivoParaDataUri, ehImagemSuportada, htmlImagemExame, LAUDO_IMG_MAX_QTD } from '@/lib/documentos/imagemLaudo'
 import { formatBrPhone } from '@/lib/phoneFormat'
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { supabase } from '@/lib/supabase'
@@ -447,6 +449,31 @@ export function TabDocumentos({ patient, contractText, planItems = [] }: Props) 
     el.dispatchEvent(new Event('input', { bubbles: true }))
   }
 
+  const imgInputRef = useRef<HTMLInputElement>(null)
+  const ehLaudo = selectedType === 'laudo' || selectedType === 'laudo_vet'
+  async function handleExamImages(files: FileList | null) {
+    const list = Array.from(files ?? [])
+    if (list.length === 0) return
+    setExportError(null)
+    const ok = list.filter(ehImagemSuportada).slice(0, LAUDO_IMG_MAX_QTD)
+    if (ok.length === 0) { setExportError('Use imagens JPG, PNG ou WebP.'); return }
+    if (list.length > ok.length) setExportError(`Foram inseridas ${ok.length} imagens (limite de ${LAUDO_IMG_MAX_QTD} por vez; só JPG, PNG ou WebP).`)
+    try {
+      const html = (await Promise.all(ok.map(async f => htmlImagemExame(await arquivoParaDataUri(f), f.name.replace(/\.[^.]+$/, ''))))).join(' ')
+      const alvo = hasCalibratedFields ? (lastFocusedFieldKeyRef.current ? fieldRefs.current[lastFocusedFieldKeyRef.current] : null) : editorRef.current
+      if (!alvo) { setExportError('Clique no texto do laudo onde as imagens devem entrar e tente de novo.'); return }
+      alvo.focus()
+      const sel = window.getSelection()
+      if (!sel || sel.rangeCount === 0 || !alvo.contains(sel.anchorNode)) {
+        const r = document.createRange(); r.selectNodeContents(alvo); r.collapse(false)
+        sel?.removeAllRanges(); sel?.addRange(r)
+      }
+      execCmd('insertHTML', html)
+    } catch (err) {
+      setExportError(err instanceof Error ? err.message : 'Não foi possível inserir as imagens.')
+    }
+  }
+
   function execCmd(cmd: string, value?: string) {
     document.execCommand(cmd, false, value)
     if (hasCalibratedFields) {
@@ -697,6 +724,25 @@ export function TabDocumentos({ patient, contractText, planItems = [] }: Props) 
         </select>
         <div className={styles.toolSep} />
         <button className={styles.toolBtn} onClick={handleClear} title="Limpar e recomeçar do modelo">Limpar</button>
+        {selectedType === 'laudo_vet' && (
+          <select className={styles.toolSelect} value="" aria-label="Modelo de laudo por exame"
+            onChange={e => {
+              const m = findLaudoVetModelo(e.target.value)
+              if (!m) return
+              if (editorRef.current?.innerText.trim() && !window.confirm('Substituir o texto atual pelo modelo escolhido?')) return
+              setBodyRequest({ seq: ++requestSeqRef.current, text: m.texto }); setEditorOpen(true)
+            }}>
+            <option value="">Modelo por exame</option>
+            {LAUDO_VET_MODELOS.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+          </select>
+        )}
+        {ehLaudo && (
+          <>
+            <button className={styles.toolBtn} onClick={() => imgInputRef.current?.click()} title="Insere fotos do exame no laudo (JPG, PNG ou WebP, até 6 por vez)">Imagens do exame</button>
+            <input ref={imgInputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden
+              onChange={e => { void handleExamImages(e.target.files); e.target.value = '' }} />
+          </>
+        )}
         {isVerifiableDocType(selectedType) && (
           <label className={styles.qrToggle} title="Imprime um QR que leva à página pública de verificação (clínica, tipo, data, profissional e hash). Não mostra o conteúdo.">
             <input type="checkbox" checked={includeQr} onChange={e => setIncludeQr(e.target.checked)} />
