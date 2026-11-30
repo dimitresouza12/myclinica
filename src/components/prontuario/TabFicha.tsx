@@ -23,6 +23,8 @@ import { registrarPesoDaFicha } from '@/lib/vet/storage'
 import { getSpecialtyConfig, CLINIC_TYPE_LABELS } from '@/lib/specialtyConfig'
 import { SelectMenu } from '@/components/ui/SelectMenu'
 import { CidSearch } from './CidSearch'
+import { ObstetricoUsgCalc } from './ObstetricoUsgCalc'
+import { USG_MODELOS, findUsgModelo, aplicarUsgModelo } from '@/lib/medico/usgModelos'
 import { rehydrateMap, rehydrateValue } from './fichaRehydrate'
 import { SIGILO_ATIVO } from '@/lib/sigilo'
 import { AprovacaoItem, ResumoAprovacao } from './odontograma/AprovacaoItem'
@@ -218,6 +220,13 @@ export function TabFicha({ patient, record, clinic, clinicId, onSaved, onDraftCh
   function setP(k: string, v: string) { setPatientInfo((p) => ({ ...p, [k]: v })) }
   function setA(k: string, v: string) { setAnamnesis((p) => ({ ...p, [k]: v })) }
   function setE(k: string, v: string) { setClinicalExam((p) => ({ ...p, [k]: v })) }
+  function applyUsgModelo(id: string) {
+    const m = findUsgModelo(id)
+    if (!m) return
+    const { campos, conflito } = aplicarUsgModelo(m, clinicalExam)
+    if (conflito && !window.confirm('Os campos Técnica, Achados e Conclusão já têm texto. Substituir pelo modelo?')) return
+    setClinicalExam(p => ({ ...p, ...campos }))
+  }
 
   function addTreatmentItem() {
     setTreatmentPlanItems((items) => [...items, { id: crypto.randomUUID(), description: '', value: null }])
@@ -638,6 +647,19 @@ export function TabFicha({ patient, record, clinic, clinicId, onSaved, onDraftCh
                 : <p className={styles.calcHint}>Informe peso e altura para calcular. O resultado preenche o campo Peso / Altura / IMC.</p>
             })()}
           </div>
+        )}
+        {viewArea === 'medico' && medicoSub === 'Radiologia / Ultrassonografia' && (
+          <div className={styles.field} style={{ marginBottom: '0.75rem' }}>
+            <label>Modelo de laudo</label>
+            <SelectMenu variant="field" ariaLabel="Modelo de laudo de ultrassom" value=""
+              placeholder="Escolher o tipo de exame"
+              onChange={applyUsgModelo}
+              options={USG_MODELOS.map(m => ({ value: m.id, label: m.label }))} />
+            <span className={styles.fieldHelp}>Preenche Técnica, Achados e Conclusão com o texto normal do exame. Edite o que mudou e complete os campos ___.</span>
+          </div>
+        )}
+        {viewArea === 'medico' && medicoSub === 'Radiologia / Ultrassonografia' && (
+          <ObstetricoUsgCalc onInsert={t => setE('e-conclusao', clinicalExam['e-conclusao']?.trim() ? `${clinicalExam['e-conclusao'].trimEnd()}\n${t}` : t)} />
         )}
         <div className={styles.grid2}>
           {currentClinicalExamFields.map(([k, label]) => eField(k, label, customClinicalExamFields.find(f => f.field_key === k)?.id))}
