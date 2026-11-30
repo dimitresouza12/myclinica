@@ -456,7 +456,7 @@ export interface StockMovement {
 
 // 'tcle' e 'termo_imagem' (estética) só podem ser gravados em clinic_document_templates depois da
 // migration 20261112_document_types_estetica.sql (a CHECK do tipo aceita só os 5 primeiros hoje).
-export type DocumentTemplateType = 'receita_comum' | 'receita_especial' | 'declaracao_comparecimento' | 'atestado' | 'laudo' | 'tcle' | 'termo_imagem'
+export type DocumentTemplateType = 'receita_comum' | 'receita_especial' | 'declaracao_comparecimento' | 'atestado' | 'laudo' | 'tcle' | 'termo_imagem' | 'laudo_vet'
 
 // Posição calibrada de um campo sobre o papel timbrado do próprio cliente —
 // coordenadas em % da imagem (não px), pra continuar batendo com o campo

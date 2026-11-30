@@ -85,6 +85,16 @@ export const VET_TERMO_ANESTESIA_CIRURGIA_BODY =
   p('Local e data: [cidade], [data]. Assinatura do tutor: ______________________________') +
   p('Médico(a) veterinário(a) responsável: ______________________________ CRMV: [número]')
 
+export const VET_LAUDO_BODY =
+  p('Paciente: [nome do animal] · Espécie: [espécie] · Raça: [raça] · Sexo: [sexo] · Idade: [idade] · Peso: [peso] kg · Tutor(a): [nome do tutor].') +
+  section('Solicitação', '[Médico(a) veterinário(a) solicitante e motivo do exame ou relatório.]') +
+  section('Exame / procedimento realizado', '[Tipo de exame (ultrassonografia, radiografia, ecocardiograma, citologia, outro), data, técnica e contenção ou sedação utilizada.]') +
+  section('Descrição / achados', '[Descreva os achados por órgão ou região, com medidas quando houver.]') +
+  section('Impressão diagnóstica / conclusão', '[Conclusão e diagnósticos diferenciais.]') +
+  section('Recomendações', '[Exames complementares, condutas e retorno sugeridos.]') +
+  p('Local e data: [cidade], [data].') +
+  p('Médico(a) veterinário(a) responsável: ______________________________ CRMV: [número]')
+
 export const VET_TERMO_EUTANASIA_BODY =
   p('Eu, [nome do tutor], portador(a) do documento [identificação], tutor(a) e responsável legal pelo animal [nome do animal], espécie [espécie], raça [raça], idade [idade], solicito e autorizo a eutanásia do animal, após avaliação e orientação do(a) médico(a) veterinário(a) responsável.') +
   section('Motivo', '[Diagnóstico, prognóstico e justificativa clínica, e alternativas de tratamento apresentadas ao tutor.]') +

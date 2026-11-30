@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import type { ClinicType, DocumentTemplateType, UserRole } from '@/types'
 import {
   FISIO_LAUDO_BODY, FONO_LAUDO_BODY, TO_LAUDO_BODY, NUTRI_EXAMES_SUPLEMENTOS_BODY, NUTRI_LAUDO_BODY,
-  PSICO_DECLARACAO_BODY, PSICO_RELATORIO_BODY, VET_TERMO_BODY, VET_TERMO_ANESTESIA_CIRURGIA_BODY, VET_TERMO_EUTANASIA_BODY, ESTETICA_TCLE_BODY, ESTETICA_TERMO_IMAGEM_BODY,
+  PSICO_DECLARACAO_BODY, PSICO_RELATORIO_BODY, VET_TERMO_BODY, VET_LAUDO_BODY, VET_TERMO_ANESTESIA_CIRURGIA_BODY, VET_TERMO_EUTANASIA_BODY, ESTETICA_TCLE_BODY, ESTETICA_TERMO_IMAGEM_BODY,
 } from '@/lib/documentBodyTemplates'
 
 interface RoleOption {
@@ -318,6 +318,7 @@ export const SPECIALTY_CONFIG: Record<ClinicType, SpecialtyConfig> = {
       DOC_DECLARACAO,
       { type: 'atestado', label: 'Atestado', title: 'ATESTADO VETERINÁRIO' },
       { type: 'laudo', label: 'Termo de Consentimento', title: 'TERMO DE CONSENTIMENTO', body: VET_TERMO_BODY, reviewNote: true },
+      { type: 'laudo_vet', label: 'Laudo / Relatório Veterinário', title: 'LAUDO / RELATÓRIO VETERINÁRIO', body: VET_LAUDO_BODY, reviewNote: true },
       // Slots 'tcle' e 'termo_imagem' reaproveitados com rótulo veterinário (não há tipo novo no banco).
       { type: 'tcle', label: 'Termo de Anestesia e Cirurgia', title: 'TERMO DE CONSENTIMENTO PARA ANESTESIA E CIRURGIA', body: VET_TERMO_ANESTESIA_CIRURGIA_BODY, reviewNote: true },
       { type: 'termo_imagem', label: 'Termo de Eutanásia', title: 'TERMO DE AUTORIZAÇÃO DE EUTANÁSIA', body: VET_TERMO_EUTANASIA_BODY, reviewNote: true },
