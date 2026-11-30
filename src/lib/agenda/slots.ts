@@ -10,8 +10,16 @@ export interface SlotAppt {
   id?: string
 }
 
-/** Tamanho de uma casa da grade de horários. */
+/** Tamanho padrão de uma casa da grade de horários (cada profissional pode ter o seu). */
 export const SLOT_MINUTES = 30
+
+/** Intervalos que o profissional pode escolher para a grade da agenda, em minutos. */
+export const SLOT_STEP_OPTIONS = [5, 10, 15, 20, 30, 60] as const
+
+/** Intervalo da grade de um profissional: o dele se for válido, senão 30. */
+export function slotStepOf(minutes: number | null | undefined): number {
+  return (SLOT_STEP_OPTIONS as readonly number[]).includes(minutes as number) ? (minutes as number) : SLOT_MINUTES
+}
 
 const pad = (n: number) => String(n).padStart(2, '0')
 
@@ -44,10 +52,11 @@ export function blocksProfessional(a: SlotAppt, professionalId: string): boolean
  */
 export function buildBusyMap(
   appts: SlotAppt[],
-  opts: { dateStr: string; professionalId: string; ignoreId?: string | null; slots: string[] },
+  opts: { dateStr: string; professionalId: string; ignoreId?: string | null; slots: string[]; step?: number },
 ): Map<string, string> {
   const map = new Map<string, string>()
   if (!opts.dateStr) return map
+  const stepMs = (opts.step ?? SLOT_MINUTES) * 60000
   for (const a of appts) {
     if (!a.scheduled_at || a.status === 'cancelado') continue
     if (opts.ignoreId && a.id === opts.ignoreId) continue
@@ -58,7 +67,7 @@ export function buildBusyMap(
     const endMs = startMs + (a.duration_minutes ?? 60) * 60000
     for (const slot of opts.slots) {
       const slotMs = new Date(`${opts.dateStr}T${slot}:00`).getTime()
-      if (startMs < slotMs + SLOT_MINUTES * 60000 && endMs > slotMs && !map.has(slot)) {
+      if (startMs < slotMs + stepMs && endMs > slotMs && !map.has(slot)) {
         map.set(slot, a.status === 'bloqueado' ? 'Bloqueado' : (a.patients?.name?.split(' ')[0] ?? 'Ocupado'))
       }
     }
@@ -70,10 +79,10 @@ export function buildBusyMap(
  * Quem atrapalha uma consulta que começa em `slot` e dura `durationMin`?
  * Devolve o nome de quem ocupa a primeira casa dentro do intervalo, ou `undefined` se cabe.
  */
-export function conflictInSpan(slot: string, durationMin: number, busy: Map<string, string>, slots: string[]): string | undefined {
+export function conflictInSpan(slot: string, durationMin: number, busy: Map<string, string>, slots: string[], step = SLOT_MINUTES): string | undefined {
   const i = slots.indexOf(slot)
   if (i < 0) return busy.get(slot)
-  const n = Math.max(1, Math.ceil((durationMin || SLOT_MINUTES) / SLOT_MINUTES))
+  const n = Math.max(1, Math.ceil((durationMin || step) / step))
   for (let k = 0; k < n; k++) {
     const s = slots[i + k]
     if (s && busy.has(s)) return busy.get(s)
@@ -95,6 +104,8 @@ export function nextFreeSlots(
   appts: SlotAppt[],
   opts: {
     professionalId: string; durationMin: number; slots: string[]; from: Date; count: number; days?: number; ignoreId?: string | null
+    /** intervalo da grade desse profissional (padrão 30) */
+    step?: number
     /** filtro extra por casa (a escala do profissional); sem ele, qualquer casa livre vale */
     isOpen?: (dateStr: string, slot: string) => boolean
   },
@@ -112,11 +123,11 @@ export function nextFreeSlots(
   for (let d = 0; d < days && out.length < opts.count; d++) {
     const day = new Date(opts.from.getFullYear(), opts.from.getMonth(), opts.from.getDate() + d)
     const dateStr = localDateKey(day)
-    const busy = buildBusyMap(near, { dateStr, professionalId: opts.professionalId, ignoreId: opts.ignoreId, slots: opts.slots })
+    const busy = buildBusyMap(near, { dateStr, professionalId: opts.professionalId, ignoreId: opts.ignoreId, slots: opts.slots, step: opts.step })
     for (const slot of opts.slots) {
       if (new Date(`${dateStr}T${slot}:00`).getTime() <= fromMs) continue
       if (opts.isOpen && !opts.isOpen(dateStr, slot)) continue
-      if (conflictInSpan(slot, opts.durationMin, busy, opts.slots)) continue
+      if (conflictInSpan(slot, opts.durationMin, busy, opts.slots, opts.step)) continue
       out.push({ date: dateStr, time: slot })
       if (out.length >= opts.count) break
     }

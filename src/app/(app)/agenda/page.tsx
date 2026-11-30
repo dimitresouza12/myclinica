@@ -42,7 +42,7 @@ import { petLabel } from '@/lib/pacientes/pet'
 import { usePossibleDuplicates } from '@/lib/pacientes/usePossibleDuplicates'
 import { DUPLICATE_SAVE_MESSAGE, duplicateMatchesKey, uniqueViolationMessage, type DuplicateMatch } from '@/lib/pacientes/duplicados'
 import { DuplicateWarning } from '@/components/pacientes/DuplicateWarning'
-import { buildBusyMap, conflictInSpan, nextFreeSlots, isClinicBlock, toLocalInput, overlaps, MAX_APPT_MS } from '@/lib/agenda/slots'
+import { buildBusyMap, conflictInSpan, nextFreeSlots, isClinicBlock, toLocalInput, overlaps, slotStepOf, SLOT_STEP_OPTIONS, MAX_APPT_MS } from '@/lib/agenda/slots'
 import { PermissionGuard } from '@/components/ui/PermissionGuard'
 import { confirmDialog } from '@/components/ui/ConfirmDialog'
 import { showToast } from '@/components/ui/Toast'
@@ -656,6 +656,16 @@ function AgendaContent() {
   // Grade de horários e regras de encaixe vêm das configurações da clínica (padrões se não houver)
   const scheduleSettings = schedules?.settings ?? DEFAULT_SETTINGS
   const TIME_SLOTS = useMemo(() => buildSlots(scheduleSettings.opening), [scheduleSettings.opening])
+  // Cada profissional tem o seu intervalo de grade (padrão 30): exame de 10 min abre horário de 10 em 10.
+  const slotGrids = useMemo(
+    () => Object.fromEntries(SLOT_STEP_OPTIONS.map(s => [s, buildSlots(scheduleSettings.opening, s)])) as Record<number, string[]>,
+    [scheduleSettings.opening],
+  )
+  const stepOfProf = useCallback(
+    (professionalId: string | null | undefined) => slotStepOf(allProfessionals.find(p => p.id === professionalId)?.slot_minutes),
+    [allProfessionals],
+  )
+  const gridOf = useCallback((step: number) => slotGrids[step] ?? TIME_SLOTS, [slotGrids, TIME_SLOTS])
   const canExtra = canExtraSlot(scheduleSettings.extraSlotPolicy, { isAdmin: isAdmin(user), isAdminOrRecepcao: canSeeAllProfessionals })
   const canDeleteAppt = isAdmin(user)
   // Editor de escala (de um profissional, numa semana) e a grade da equipe; o editor aberto pela equipe volta para ela ao fechar
@@ -701,6 +711,12 @@ function AgendaContent() {
   // Clique numa casa livre: escolhe entre agendar uma consulta e bloquear o horário
   const [slotChoice, setSlotChoice] = useState<{ date: string; time: string; professionalId: string } | null>(null)
   const [blockForm, setBlockForm] = useState<BlockForm>(BLANK_BLOCK)
+  // Horários do bloqueio: o intervalo do profissional escolhido; bloqueio da clínica toda usa o mais fino da equipe
+  const blockSlots = useMemo(() => {
+    if (blockForm.professional_id) return gridOf(stepOfProf(blockForm.professional_id))
+    const finest = professionals.reduce((m, p) => Math.min(m, slotStepOf(p.slot_minutes)), 30)
+    return gridOf(finest)
+  }, [blockForm.professional_id, professionals, gridOf, stepOfProf])
   const [savingBlock, setSavingBlock] = useState(false)
   const [blockError, setBlockError] = useState('')
   // Remarcar: escolhe só a nova data e hora; paciente, procedimento e profissional continuam os mesmos.
@@ -924,15 +940,20 @@ function AgendaContent() {
     return map
   }, [professionals])
 
+  // Grade do formulário: segue o intervalo do profissional escolhido (sem profissional, o padrão da clínica)
+  const formStep = stepOfProf(form.professional_id)
+  const formSlots = gridOf(formStep)
+
   // Casa da grade -> quem ocupa, no dia e profissional escolhidos. Bloqueio da clínica toda vale para todos.
   const slotBusyMap = useMemo<Map<string, string>>(
     () => buildBusyMap(appointments, {
       dateStr: form.scheduled_at.slice(0, 10),
       professionalId: form.professional_id,
       ignoreId: editingId,
-      slots: TIME_SLOTS,
+      slots: formSlots,
+      step: formStep,
     }),
-    [appointments, form.scheduled_at, form.professional_id, editingId, TIME_SLOTS],
+    [appointments, form.scheduled_at, form.professional_id, editingId, formSlots, formStep],
   )
 
   // Atalho de telefone ("quando a Dra. X tem horário?"): os próximos horários livres do profissional escolhido
@@ -943,13 +964,14 @@ function AgendaContent() {
     return nextFreeSlots(appointments, {
       professionalId: form.professional_id,
       durationMin,
-      slots: TIME_SLOTS,
+      slots: formSlots,
+      step: formStep,
       from: new Date(),
       count: 6,
       ignoreId: editingId,
       isOpen: (d, slot) => slotInSchedule(schedule, d, slot, durationMin),
     })
-  }, [showModal, appointments, form.professional_id, form.duration_minutes, editingId, defaultDuration, scheduleFor, TIME_SLOTS])
+  }, [showModal, appointments, form.professional_id, form.duration_minutes, editingId, defaultDuration, scheduleFor, formSlots, formStep])
 
   // Escala do profissional escolhido no formulário e se o horário marcado cai fora dela (encaixe)
   const formSchedule = form.professional_id ? scheduleFor(form.professional_id) : undefined
@@ -1088,12 +1110,13 @@ function AgendaContent() {
     return nextFreeSlots(appointments, {
       professionalId: focusedProf.id,
       durationMin,
-      slots: TIME_SLOTS,
+      slots: gridOf(stepOfProf(focusedProf.id)),
+      step: stepOfProf(focusedProf.id),
       from: new Date(),
       count: 6,
       isOpen: (d, slot) => slotInSchedule(schedule, d, slot, durationMin),
     })
-  }, [appointments, focusedProf, resolveProfessionalDuration, scheduleFor, TIME_SLOTS])
+  }, [appointments, focusedProf, resolveProfessionalDuration, scheduleFor, gridOf, stepOfProf])
 
   // Agendamentos visíveis após o filtro de profissionais (chips com anel colorido na TopBar)
   const visibleAppointments = useMemo(
@@ -1414,8 +1437,8 @@ function AgendaContent() {
     if (!form.patient_id) { setSaveError('Escolha o paciente.'); showToast('error', 'Escolha o paciente.'); return }
     if (!form.scheduled_at) { setSaveError('Escolha a data e o horário.'); showToast('error', 'Escolha a data e o horário.'); return }
     const duration = Number(form.duration_minutes)
-    if (!Number.isFinite(duration) || duration < 15) {
-      setSaveError('A duração deve ser de pelo menos 15 minutos.')
+    if (!Number.isFinite(duration) || duration < 5) {
+      setSaveError('A duração deve ser de pelo menos 5 minutos.')
       return
     }
     setSaving(true)
@@ -1933,12 +1956,15 @@ function AgendaContent() {
     setReschedError('')
   }
 
+  // Grade da remarcação: segue o intervalo do profissional da consulta
+  const reschedStep = stepOfProf(resched?.professionalId)
+  const reschedSlots = gridOf(reschedStep)
   // Horários ocupados do profissional no dia escolhido, sem contar a própria consulta que está sendo remarcada
   const reschedBusy = useMemo<Map<string, string>>(
     () => resched
-      ? buildBusyMap(appointments, { dateStr: resched.date, professionalId: resched.professionalId, ignoreId: resched.appt.id, slots: TIME_SLOTS })
+      ? buildBusyMap(appointments, { dateStr: resched.date, professionalId: resched.professionalId, ignoreId: resched.appt.id, slots: reschedSlots, step: reschedStep })
       : new Map(),
-    [resched, appointments, TIME_SLOTS],
+    [resched, appointments, reschedSlots, reschedStep],
   )
 
   // Remarcar de verdade: confere conflito, grava, atualiza o Google Agenda. Devolve a mensagem de erro, ou os novos status e observações.
@@ -2080,8 +2106,8 @@ function AgendaContent() {
     if (!canEditAgenda || !clinic) return
     if (!blockForm.scheduled_at) { setBlockError('Escolha a data e o horário do bloqueio.'); showToast('error', 'Escolha a data e o horário do bloqueio.'); return }
     const duration = Number(blockForm.duration_minutes)
-    if (!Number.isFinite(duration) || duration < 15) {
-      setBlockError('A duração deve ser de pelo menos 15 minutos.')
+    if (!Number.isFinite(duration) || duration < 5) {
+      setBlockError('A duração deve ser de pelo menos 5 minutos.')
       return
     }
     setSavingBlock(true)
@@ -2347,7 +2373,7 @@ function AgendaContent() {
                   <ul className={styles.weekStrip} data-hscroll aria-label="Escala da semana">
                     {weekDates(currentDate).map(d => {
                       const st = dayStatus(sched, d)
-                      const free = freeSlotsOfDay(appointments, { professionalId: focusedProf.id, dateStr: d, durationMin: resolveProfessionalDuration(focusedProf.id), slots: TIME_SLOTS, schedule: sched }).length
+                      const free = freeSlotsOfDay(appointments, { professionalId: focusedProf.id, dateStr: d, durationMin: resolveProfessionalDuration(focusedProf.id), slots: gridOf(stepOfProf(focusedProf.id)), step: stepOfProf(focusedProf.id), schedule: sched }).length
                       return (
                         <li key={d} className={`${styles.weekCell}${st.state === 'atende' ? ` ${styles.weekCellOn}` : ''}${d === localDateStr(currentDate) ? ` ${styles.weekCellToday}` : ''}`}>
                           <b>{new Date(`${d}T00:00`).toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')} {d.slice(8)}</b>
@@ -2480,9 +2506,11 @@ function AgendaContent() {
                 density={isMobile ? 'normal' : density}
                 appointments={filtered}
                 slots={TIME_SLOTS}
+                slotsOf={professionalId => gridOf(stepOfProf(professionalId))}
+                stepOf={stepOfProf}
                 statusLabels={STATUS_LABELS}
                 onOpenAppt={setSelected}
-                isOpen={(professionalId, time) => slotInSchedule(scheduleFor(professionalId), localDateStr(currentDate), time, 30)}
+                isOpen={(professionalId, time) => slotInSchedule(scheduleFor(professionalId), localDateStr(currentDate), time, stepOfProf(professionalId))}
                 onFreeSlot={(professionalId, time) => setSlotChoice({ date: localDateStr(currentDate), time, professionalId })}
               />
             ) : (
@@ -2981,11 +3009,11 @@ function AgendaContent() {
           </div>
           <div className={`${styles.timeGridWrap}${!form.scheduled_at.slice(0, 10) ? ` ${styles.timeGridLocked}` : ''}`}>
             <div className={styles.timeGrid}>
-              {TIME_SLOTS.map(slot => {
+              {formSlots.map(slot => {
                 const hasDate = !!form.scheduled_at.slice(0, 10)
                 // ocupado = a casa em si ou qualquer casa dentro da duração escolhida (09:00 por 60 min invade o 09:30)
                 const ownBusy = hasDate ? slotBusyMap.get(slot) : undefined
-                const busyName = hasDate ? conflictInSpan(slot, Number(form.duration_minutes), slotBusyMap, TIME_SLOTS) : undefined
+                const busyName = hasDate ? conflictInSpan(slot, Number(form.duration_minutes), slotBusyMap, formSlots, formStep) : undefined
                 const isBusy = !!busyName
                 const isSelected = form.scheduled_at.slice(11, 16) === slot
                 // fora da escala: só abre no modo encaixe
@@ -3220,9 +3248,9 @@ function AgendaContent() {
                 {resched.time && <span className={styles.selectedTimeLabel}>{resched.time} selecionado</span>}
               </div>
               <div className={styles.timeGrid}>
-                {TIME_SLOTS.map(slot => {
+                {reschedSlots.map(slot => {
                   const ownBusy = resched.date ? reschedBusy.get(slot) : undefined
-                  const busyName = resched.date ? conflictInSpan(slot, resched.appt.duration_minutes ?? 60, reschedBusy, TIME_SLOTS) : undefined
+                  const busyName = resched.date ? conflictInSpan(slot, resched.appt.duration_minutes ?? 60, reschedBusy, reschedSlots, reschedStep) : undefined
                   const isBusy = !!busyName
                   // fora da escala do profissional: só quem pode encaixar escolhe, e fica registrado
                   const reschedSched = resched.professionalId ? scheduleFor(resched.professionalId) : undefined
@@ -3311,7 +3339,7 @@ function AgendaContent() {
             value={blockForm.scheduled_at.slice(11, 16)}
             onChange={v => setBlockForm(p => ({ ...p, scheduled_at: `${p.scheduled_at.slice(0, 10)}T${v}` }))}
             disabled={!blockForm.scheduled_at.slice(0, 10)}
-            options={[{ value: '', label: 'Selecione...' }, ...TIME_SLOTS.map(slot => ({ value: slot, label: slot }))]}
+            options={[{ value: '', label: 'Selecione...' }, ...blockSlots.map(slot => ({ value: slot, label: slot }))]}
           />
         </div>
         <div className={f.field}>

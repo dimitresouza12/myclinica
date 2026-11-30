@@ -1,5 +1,5 @@
 'use client'
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import type { Appointment } from '@/types'
 import { buildBusyMap } from '@/lib/agenda/slots'
 import { gridTemplate, ROW_PX as ROW_BY_DENSITY, type Density } from '@/lib/agenda/dayGrid'
@@ -16,6 +16,10 @@ interface Props {
   appointments: Appointment[]
   /** casas da grade em que dá para marcar ("07:00", "07:30"…) */
   slots: string[]
+  /** casas da grade de um profissional (cada um tem o seu intervalo); ausente = `slots` para todos */
+  slotsOf?: (professionalId: string) => string[]
+  /** intervalo da grade do profissional, em minutos; ausente = 30 */
+  stepOf?: (professionalId: string) => number
   statusLabels: Record<string, string>
   onOpenAppt: (a: Appointment) => void
   /** clicou numa casa livre de um profissional */
@@ -26,15 +30,19 @@ interface Props {
   density?: Density
 }
 
-const STEP = 30
+const BASE_STEP = 30
+const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b))
 const pad = (n: number) => String(n).padStart(2, '0')
 const toLabel = (min: number) => `${pad(Math.floor(min / 60))}:${pad(min % 60)}`
 const toMin = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5))
 
 /** Dia em colunas: um profissional por coluna, consultas no horário e as casas livres clicáveis. */
-export function DayColumns({ dateStr, columns, appointments, slots, statusLabels, onOpenAppt, onFreeSlot, isOpen, density = 'normal' }: Props) {
-  const ROW_PX = ROW_BY_DENSITY[density]
+export function DayColumns({ dateStr, columns, appointments, slots, slotsOf, stepOf, statusLabels, onOpenAppt, onFreeSlot, isOpen, density = 'normal' }: Props) {
   const compact = density === 'compacta'
+  // a linha da grade é o maior divisor comum dos intervalos das colunas (30 e 10 -> 10; 15 e 10 -> 5)
+  const STEP = useMemo(() => columns.reduce((g, c) => (c.id && stepOf ? gcd(g, stepOf(c.id) || BASE_STEP) : g), BASE_STEP), [columns, stepOf])
+  // altura de uma linha: proporcional ao tempo, mas nunca menor que o necessário para ler "Livre"
+  const ROW_PX = Math.max(Math.round((ROW_BY_DENSITY[density] * STEP) / BASE_STEP), compact ? 24 : 30)
   const shown = useMemo(() => appointments.filter(a => a.status !== 'cancelado'), [appointments])
 
   // a grade cobre o horário da clínica e, se houver consulta fora dele, estica até ela
@@ -49,13 +57,13 @@ export function DayColumns({ dateStr, columns, appointments, slots, statusLabels
       end = Math.max(end, Math.ceil(Math.min(e, 24 * 60) / STEP) * STEP)
     }
     return { startMin: start, endMin: end }
-  }, [shown, slots, dateStr])
+  }, [shown, slots, dateStr, STEP])
 
   const rows = useMemo(() => {
     const out: number[] = []
     for (let m = startMin; m < endMin; m += STEP) out.push(m)
     return out
-  }, [startMin, endMin])
+  }, [startMin, endMin, STEP])
 
   const dayStartMs = new Date(`${dateStr}T00:00:00`).getTime()
   const pxPerMin = ROW_PX / STEP
@@ -95,7 +103,8 @@ export function DayColumns({ dateStr, columns, appointments, slots, statusLabels
             dateStr={dateStr}
             all={shown}
             rows={rows}
-            slots={slots}
+            slots={c.id && slotsOf ? slotsOf(c.id) : slots}
+            step={c.id && stepOf ? stepOf(c.id) || BASE_STEP : BASE_STEP}
             dayStartMs={dayStartMs}
             startMin={startMin}
             endMin={endMin}
@@ -113,12 +122,14 @@ export function DayColumns({ dateStr, columns, appointments, slots, statusLabels
   )
 }
 
-function Column({ col, dateStr, all, rows, slots, dayStartMs, startMin, endMin, pxPerMin, rowPx, compact, statusLabels, onOpenAppt, onFreeSlot, isOpen }: {
+function Column({ col, dateStr, all, rows, slots, step, dayStartMs, startMin, endMin, pxPerMin, rowPx, compact, statusLabels, onOpenAppt, onFreeSlot, isOpen }: {
   col: DayColumn
   dateStr: string
   all: Appointment[]
   rows: number[]
   slots: string[]
+  /** intervalo da grade desse profissional */
+  step: number
   dayStartMs: number
   startMin: number
   endMin: number
@@ -133,37 +144,52 @@ function Column({ col, dateStr, all, rows, slots, dayStartMs, startMin, endMin, 
   const ROW_PX = rowPx
   // casas ocupadas desse profissional (os bloqueios da clínica toda contam)
   const busy = useMemo(
-    () => (col.id ? buildBusyMap(all, { dateStr, professionalId: col.id, slots }) : new Map<string, string>()),
-    [all, dateStr, col.id, slots],
+    () => (col.id ? buildBusyMap(all, { dateStr, professionalId: col.id, slots, step }) : new Map<string, string>()),
+    [all, dateStr, col.id, slots, step],
   )
+  const slotStarts = useMemo(() => new Set(col.id ? slots.map(toMin) : []), [col.id, slots])
   const mine = all.filter(a =>
     a.status === 'bloqueado' && !a.professional_id ? true : (a.professional_id ?? '') === col.id,
   )
 
   return (
     <div className={styles.col} style={{ height: rows.length * ROW_PX }}>
-      {rows.map((m, i) => {
-        const time = toLabel(m)
-        const closed = !!col.id && !!isOpen && !isOpen(col.id, time)
-        const bookable = !!col.id && slots.includes(time) && !busy.has(time) && !closed
-        if (closed) {
-          return <span key={m} className={`${styles.cell} ${styles.cellClosed}`} style={{ top: i * ROW_PX, height: ROW_PX }} title="Fora da escala" aria-hidden="true" />
+      {(() => {
+        // cada casa do profissional ocupa `step` minutos; as linhas dentro dela não viram células soltas
+        const out: ReactNode[] = []
+        let coveredUntil = -1
+        for (const m of rows) {
+          if (m < coveredUntil) continue
+          const time = toLabel(m)
+          const top = (m - startMin) * pxPerMin
+          if (!slotStarts.has(m)) {
+            out.push(<span key={m} className={styles.cell} style={{ top, height: ROW_PX }} aria-hidden="true" />)
+            continue
+          }
+          coveredUntil = m + step
+          const height = step * pxPerMin
+          const closed = !!col.id && !!isOpen && !isOpen(col.id, time)
+          if (closed) {
+            out.push(<span key={m} className={`${styles.cell} ${styles.cellClosed}`} style={{ top, height }} title="Fora da escala" aria-hidden="true" />)
+          } else if (!busy.has(time)) {
+            out.push(
+              <button
+                key={m}
+                type="button"
+                className={styles.free}
+                style={{ top, height }}
+                onClick={() => onFreeSlot(col.id, time)}
+                aria-label={`Agendar ${col.name} às ${time}`}
+              >
+                <span className={styles.freeText}>Livre</span>
+              </button>,
+            )
+          } else {
+            out.push(<span key={m} className={styles.cell} style={{ top, height }} aria-hidden="true" />)
+          }
         }
-        return bookable ? (
-          <button
-            key={m}
-            type="button"
-            className={styles.free}
-            style={{ top: i * ROW_PX, height: ROW_PX }}
-            onClick={() => onFreeSlot(col.id, time)}
-            aria-label={`Agendar ${col.name} às ${time}`}
-          >
-            <span className={styles.freeText}>Livre</span>
-          </button>
-        ) : (
-          <span key={m} className={styles.cell} style={{ top: i * ROW_PX, height: ROW_PX }} aria-hidden="true" />
-        )
-      })}
+        return out
+      })()}
 
       {mine.map(a => {
         const startRel = Math.round((new Date(a.scheduled_at).getTime() - dayStartMs) / 60000)

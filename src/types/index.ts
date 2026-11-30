@@ -288,6 +288,8 @@ export interface Professional {
   clinic_user_id: string | null
   // null = herda a duração padrão da área (specialty_type) — Bloco D.
   default_duration_minutes: number | null
+  // Intervalo da grade de horários da agenda deste profissional (5, 10, 15, 20, 30 ou 60). Ausente/null = 30.
+  slot_minutes?: number | null
   // Registro profissional (CRO, CRM, CRMV, CRP...) — texto livre, formato
   // varia por conselho. Preenche automaticamente documentos como a Receita
   // de Controle Especial (ver TabDocumentos.tsx).

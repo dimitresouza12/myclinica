@@ -13,6 +13,7 @@ import Link from 'next/link'
 import { professionalLimitFor } from '@/lib/planCatalog'
 import { councilForProfessional, registrationFieldLabel } from '@/lib/professionalCouncil'
 import { useProfessionalRqeColumn } from '@/lib/professionalColumns'
+import { SLOT_STEP_OPTIONS, slotStepOf } from '@/lib/agenda/slots'
 import type { Professional, UserRole, ClinicType } from '@/types'
 import styles from './equipe.module.css'
 import { PermissionGuard } from '@/components/ui/PermissionGuard'
@@ -50,6 +51,8 @@ interface NewProf {
   // texto vazio = herda da área (Bloco D). Guardado como string pra
   // aceitar campo em branco sem virar 0.
   defaultDuration: string
+  // Intervalo da grade da agenda (minutos), como texto do seletor. Padrão 30.
+  slotMinutes: string
   // CRO/CRM/CRMV/CRP... — texto livre, formato varia por conselho. Usado
   // pra preencher automaticamente documentos como a Receita de Controle
   // Especial (ver TabDocumentos.tsx).
@@ -62,7 +65,7 @@ interface NewProf {
   email: string
   password: string
 }
-const BLANK: NewProf = { name: '', specialty: '', specialty_type: '', defaultDuration: '', registrationNumber: '', rqe: '', hasAccess: false, role: 'recepcao', username: '', email: '', password: '' }
+const BLANK: NewProf = { name: '', specialty: '', specialty_type: '', defaultDuration: '', slotMinutes: '30', registrationNumber: '', rqe: '', hasAccess: false, role: 'recepcao', username: '', email: '', password: '' }
 
 const ROLE_LABELS_FALLBACK: Record<string, string> = {
   recepcao: 'Recepção', auxiliar: 'Auxiliar', dentista: 'Dentista', medico: 'Médico',
@@ -252,6 +255,7 @@ function EquipeContent() {
       // Cadastro antigo sem área: em clínica de uma área só, vale a da clínica.
       specialty_type: (p.specialty_type ?? (clinic ? defaultProfessionalArea(clinic) : '')) as ClinicType | '',
       defaultDuration: p.default_duration_minutes != null ? String(p.default_duration_minutes) : '',
+      slotMinutes: String(slotStepOf(p.slot_minutes)),
       registrationNumber: p.registration_number ?? '',
       rqe: p.rqe ?? '',
       hasAccess: !!p.clinic_user_id,
@@ -287,6 +291,7 @@ function EquipeContent() {
         specialty: form.specialty || null,
         specialty_type: form.specialty_type || null,
         default_duration_minutes: form.defaultDuration ? Number(form.defaultDuration) : null,
+        slot_minutes: slotStepOf(Number(form.slotMinutes)),
         registration_number: form.registrationNumber.trim() || null,
         ...rqePayload,
       }).eq('id', editingProf.id).eq('clinic_id', clinic.id)
@@ -366,6 +371,7 @@ function EquipeContent() {
         specialty: form.specialty || null,
         specialty_type: form.specialty_type || null,
         default_duration_minutes: form.defaultDuration ? Number(form.defaultDuration) : null,
+        slot_minutes: slotStepOf(Number(form.slotMinutes)),
         registration_number: form.registrationNumber.trim() || null,
         ...rqePayload,
       }])
@@ -416,6 +422,7 @@ function EquipeContent() {
           specialty: form.specialty || null,
           specialty_type: form.specialty_type || null,
           default_duration_minutes: form.defaultDuration ? Number(form.defaultDuration) : null,
+          slot_minutes: slotStepOf(Number(form.slotMinutes)),
           registration_number: form.registrationNumber.trim() || null,
         ...rqePayload,
           clinic_user_id: newCuId,
@@ -695,6 +702,18 @@ function EquipeContent() {
             onChange={(v) => setForm((p) => ({ ...p, defaultDuration: v }))}
             placeholder={`Padrão da área (${getSpecialtyConfig(form.specialty_type || clinic?.type).defaultDurationMinutes} min)`}
           />
+        </div>
+
+        <div className={f.field}>
+          <label>Intervalo entre horários da agenda</label>
+          <SelectMenu
+            variant="field"
+            ariaLabel="Intervalo entre horários da agenda"
+            value={form.slotMinutes}
+            onChange={(v) => setForm((p) => ({ ...p, slotMinutes: v }))}
+            options={SLOT_STEP_OPTIONS.map(m => ({ value: String(m), label: `${m} min` }))}
+          />
+          <p className={f.hint}>De quanto em quanto tempo a agenda deste profissional abre horário. Para exames curtos (ex.: 10 min), use 10 min e ajuste a duração padrão acima.</p>
         </div>
 
         <div className={f.field}>

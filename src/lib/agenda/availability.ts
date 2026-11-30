@@ -113,12 +113,12 @@ export function summarizeSchedule(schedule: ScheduleData | undefined, ref: Date,
 /** Casas livres de um profissional num dia: dentro da escala, sem consulta nem bloqueio e com a consulta inteira cabendo. */
 export function freeSlotsOfDay(
   appts: SlotAppt[],
-  opts: { professionalId: string; dateStr: string; durationMin: number; slots: string[]; schedule?: ScheduleData; ignoreId?: string | null },
+  opts: { professionalId: string; dateStr: string; durationMin: number; slots: string[]; schedule?: ScheduleData; ignoreId?: string | null; step?: number },
 ): string[] {
-  const busy = buildBusyMap(appts, { dateStr: opts.dateStr, professionalId: opts.professionalId, ignoreId: opts.ignoreId, slots: opts.slots })
+  const busy = buildBusyMap(appts, { dateStr: opts.dateStr, professionalId: opts.professionalId, ignoreId: opts.ignoreId, slots: opts.slots, step: opts.step })
   return opts.slots.filter(slot =>
     slotInSchedule(opts.schedule, opts.dateStr, slot, opts.durationMin) &&
-    !conflictInSpan(slot, opts.durationMin, busy, opts.slots),
+    !conflictInSpan(slot, opts.durationMin, busy, opts.slots, opts.step),
   )
 }
 

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { buildBusyMap, conflictInSpan, toLocalInput, isClinicBlock, overlaps, nextFreeSlots, type SlotAppt } from './slots'
+import { buildBusyMap, conflictInSpan, toLocalInput, isClinicBlock, overlaps, nextFreeSlots, slotStepOf, type SlotAppt } from './slots'
+import { buildSlots } from './settings'
 
 const SLOTS = ['08:00', '08:30', '09:00', '09:30', '10:00', '10:30']
 const at = (h: number, m = 0) => new Date(2026, 10, 3, h, m).toISOString()
@@ -112,5 +113,43 @@ describe('nextFreeSlots', () => {
       appt({ status: 'bloqueado', professional_id: null, scheduled_at: at(9, 30) }),
     ]
     expect(nextFreeSlots(list, { ...opts, from }).map(s => s.time)).toEqual(['08:30', '09:00', '10:00'])
+  })
+})
+
+describe('grade com intervalo menor que 30 min (ultrassom de 10 em 10)', () => {
+  const slots10 = buildSlots({ start: '08:00', end: '09:00' }, 10) // 08:00 .. 08:50
+  const day = '2026-11-03'
+
+  it('slotStepOf aceita só os intervalos válidos e cai em 30', () => {
+    expect(slotStepOf(10)).toBe(10)
+    expect(slotStepOf(5)).toBe(5)
+    expect(slotStepOf(null)).toBe(30)
+    expect(slotStepOf(7)).toBe(30)
+  })
+
+  it('exame de 10 min às 08:00 ocupa só a casa das 08:00 e libera as 08:10', () => {
+    const busy = buildBusyMap([appt({ scheduled_at: at(8), duration_minutes: 10 })], { dateStr: day, professionalId: 'p1', slots: slots10, step: 10 })
+    expect([...busy.keys()]).toEqual(['08:00'])
+    expect(conflictInSpan('08:10', 10, busy, slots10, 10)).toBeUndefined()
+  })
+
+  it('com o passo padrão de 30 a mesma consulta ocuparia a meia hora inteira', () => {
+    const slots30 = buildSlots({ start: '08:00', end: '09:00' }, 30)
+    const busy = buildBusyMap([appt({ scheduled_at: at(8), duration_minutes: 10 })], { dateStr: day, professionalId: 'p1', slots: slots30 })
+    expect([...busy.keys()]).toEqual(['08:00'])
+    expect(conflictInSpan('08:00', 10, busy, slots30)).toBeDefined()
+  })
+
+  it('consulta de 20 min cobre duas casas de 10 e o "não cabe" olha as duas', () => {
+    const list = [appt({ scheduled_at: at(8, 20), duration_minutes: 10 })]
+    const busy = buildBusyMap(list, { dateStr: day, professionalId: 'p1', slots: slots10, step: 10 })
+    expect(conflictInSpan('08:10', 20, busy, slots10, 10)).toBeDefined() // 08:10 + 08:20 bate
+    expect(conflictInSpan('08:00', 20, busy, slots10, 10)).toBeUndefined() // 08:00 + 08:10 cabe
+  })
+
+  it('nextFreeSlots oferece 08:10 logo depois do exame das 08:00', () => {
+    const list = [appt({ scheduled_at: at(8), duration_minutes: 10 })]
+    const r = nextFreeSlots(list, { professionalId: 'p1', durationMin: 10, slots: slots10, step: 10, from: new Date(2026, 10, 3, 7, 0), count: 2 })
+    expect(r).toEqual([{ date: day, time: '08:10' }, { date: day, time: '08:20' }])
   })
 })
