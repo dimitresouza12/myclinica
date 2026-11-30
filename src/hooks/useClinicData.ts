@@ -123,6 +123,8 @@ export interface TodayCash {
   aReceber: number
   aReceberRecords: { id: string; total_amount: number }[]
   previsto: number
+  /** Recebido hoje separado por forma de pagamento (só as que tiveram valor), da maior para a menor. */
+  porForma: { method: string; total: number }[]
 }
 
 export interface TrendSeries { labels: string[]; current: number[]; previous: (number | null)[]; todayIndex: number }
@@ -186,6 +188,12 @@ export function useDashboardData(clinicId: string | undefined) {
 
       const todayFin = (todayFinRes.data ?? []) as Pick<FinancialRecord, 'id' | 'total_amount' | 'payment_method' | 'appointment_id' | 'patient_id'>[]
       const recebido = todayFin.filter(r => r.payment_method != null).reduce((s, r) => s + (r.total_amount ?? 0), 0)
+      const porFormaMap = new Map<string, number>()
+      for (const r of todayFin) {
+        if (r.payment_method == null) continue
+        porFormaMap.set(r.payment_method, (porFormaMap.get(r.payment_method) ?? 0) + (r.total_amount ?? 0))
+      }
+      const porForma = [...porFormaMap.entries()].map(([method, total]) => ({ method, total })).filter(x => x.total > 0).sort((a, b) => b.total - a.total)
       const aReceberRecords = todayFin.filter(r => r.payment_method == null)
       const aReceber = aReceberRecords.reduce((s, r) => s + (r.total_amount ?? 0), 0)
 
@@ -336,7 +344,7 @@ export function useDashboardData(clinicId: string | undefined) {
           avgTicket,
         } as DashboardStats,
         todayAppts: todayApptRows,
-        todayCash: { recebido, aReceber, aReceberRecords: aReceberRecords.map(r => ({ id: r.id, total_amount: r.total_amount ?? 0 })), previsto } as TodayCash,
+        todayCash: { recebido, aReceber, aReceberRecords: aReceberRecords.map(r => ({ id: r.id, total_amount: r.total_amount ?? 0 })), previsto, porForma } as TodayCash,
         monthlyData: Object.values(monthMap),
         revenueByCategory,
         alerts,

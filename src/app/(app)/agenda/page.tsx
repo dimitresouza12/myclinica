@@ -3060,7 +3060,28 @@ function AgendaContent() {
           />
         )}
 
-        {/* ── Mais detalhes: duração, valor, status e observações ── */}
+        {form.procedure_id && (() => {
+          const tabela = procedures.find(p => p.id === form.procedure_id)?.price ?? 0
+          const atual = form.procedure_price === '' ? null : Number(form.procedure_price)
+          const diferente = !form.package_id && tabela > 0 && atual != null && atual !== tabela
+          return (
+            <div className={f.field}>
+              <label>Valor desta consulta (R$)</label>
+              <MoneyInput
+                value={form.procedure_price}
+                onChange={v => setForm(p => ({ ...p, procedure_price: v }))}
+                disabled={!!form.package_id}
+              />
+              {form.package_id
+                ? <span className={f.hint}>Incluso no pacote: sem nova cobrança.</span>
+                : <span className={f.hint}>
+                    {tabela > 0 ? `Preço de tabela: ${formatCurrency(tabela)}. ` : ''}Pode ajustar só para este atendimento{diferente ? '; o cadastro do procedimento não muda.' : '.'}
+                  </span>}
+            </div>
+          )
+        })()}
+
+        {/* ── Mais detalhes: duração, status e observações ── */}
         <button
           type="button"
           className={styles.moreToggle}
@@ -3077,17 +3098,6 @@ function AgendaContent() {
               <label>Duração (min)</label>
               <IntegerInput value={form.duration_minutes || ''} onChange={v => setForm(p => ({ ...p, duration_minutes: v === '' ? 0 : Number(v) }))} min={5} max={720} placeholder="60" />
             </div>
-            {form.procedure_id && (
-              <div className={f.field}>
-                <label>Valor (R$)</label>
-                <MoneyInput
-                  value={form.procedure_price}
-                  onChange={v => setForm(p => ({ ...p, procedure_price: v }))}
-                  disabled={!!form.package_id}
-                />
-                {form.package_id && <span className={f.hint}>Incluso no pacote: sem nova cobrança.</span>}
-              </div>
-            )}
             <div className={f.field}>
               <label>Status</label>
               <SelectMenu variant="field" ariaLabel="Status" value={form.status}

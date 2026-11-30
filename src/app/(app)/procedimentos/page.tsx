@@ -21,6 +21,7 @@ import btn from '@/components/ui/button.module.css'
 import { ErrorNotice } from '@/components/ui/ErrorNotice'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { showToast } from '@/components/ui/Toast'
+import { parseLote, LOTE_MAX, LOTE_PROBLEMA_LABEL } from '@/lib/procedimentosLote'
 import f from '@/components/ui/modalForm.module.css'
 import t from '@/components/ui/table.module.css'
 
@@ -112,6 +113,35 @@ function ProcedimentosContent() {
     setLoadError(!!error)
     if (!error) setProcedures((data ?? []) as Procedure[])
     setLoading(false)
+  }
+
+  const [showLote, setShowLote] = useState(false)
+  const [loteText, setLoteText] = useState('')
+  const [loteSaving, setLoteSaving] = useState(false)
+  const lote = parseLote(loteText, procedures.map(p => p.name))
+
+  function openLote() {
+    if (!canEdit) return
+    setLoteText('')
+    setShowLote(true)
+  }
+
+  async function salvarLote() {
+    if (!clinic || !canEdit || lote.valid.length === 0 || lote.valid.length > LOTE_MAX) return
+    setLoteSaving(true)
+    const rows = lote.valid.map(l => ({
+      clinic_id: clinic.id, name: l.name, price: l.price, is_free: false, category: l.category, is_active: true,
+    }))
+    const { error } = await supabase.from('procedures').insert(rows)
+    setLoteSaving(false)
+    if (error) {
+      showToast('error', 'Não foi possível cadastrar a lista. Nada foi salvo, tente de novo.')
+      return
+    }
+    showToast('ok', `${rows.length} ${rows.length === 1 ? 'procedimento cadastrado' : 'procedimentos cadastrados'}.`)
+    setShowLote(false)
+    setLoteText('')
+    loadData()
   }
 
   function openNew() {
@@ -210,7 +240,10 @@ function ProcedimentosContent() {
       <PageHeader
         title="Procedimentos"
         subtitle={`${procedures.length} ${procedures.length === 1 ? 'procedimento' : 'procedimentos'}, ${active} ${active === 1 ? 'ativo' : 'ativos'}`}
-        actions={<button type="button" className={btn.primary} onClick={openNew} disabled={!canEdit} title={canEdit ? undefined : 'Seu perfil só pode visualizar'}><Icon name="plus" size={15} /> Novo procedimento</button>}
+        actions={<>
+          <button type="button" className={btn.secondary} onClick={openLote} disabled={!canEdit} title={canEdit ? undefined : 'Seu perfil só pode visualizar'}>Adicionar vários</button>
+          <button type="button" className={btn.primary} onClick={openNew} disabled={!canEdit} title={canEdit ? undefined : 'Seu perfil só pode visualizar'}><Icon name="plus" size={15} /> Novo procedimento</button>
+        </>}
       />
 
       <div className={styles.stats}>
@@ -389,6 +422,65 @@ function ProcedimentosContent() {
             </span>
           </label>
         </div>
+      </Modal>
+
+      <Modal
+        open={showLote}
+        onClose={() => { if (!loteSaving) setShowLote(false) }}
+        title="Adicionar vários procedimentos"
+        subtitle="Cole uma lista, um procedimento por linha"
+        size="md"
+        footer={
+          <>
+            <button type="button" className={btn.secondary} onClick={() => setShowLote(false)} disabled={loteSaving}>Cancelar</button>
+            <button type="button" className={btn.primary} onClick={salvarLote} disabled={loteSaving || lote.valid.length === 0 || lote.valid.length > LOTE_MAX}>
+              {loteSaving ? 'Cadastrando...' : lote.valid.length > 0 ? `Cadastrar ${lote.valid.length}` : 'Cadastrar'}
+            </button>
+          </>
+        }
+      >
+        <div className={f.field}>
+          <label htmlFor="proc-lote">Lista</label>
+          <textarea
+            id="proc-lote"
+            className={styles.loteText}
+            value={loteText}
+            onChange={e => setLoteText(e.target.value)}
+            rows={8}
+            placeholder={'Extração simples; 250; Cirurgia\nLimpeza; 180; Prevenção\nAvaliação'}
+            spellCheck={false}
+            autoFocus
+          />
+          <span className={f.hint}>Formato: nome; valor; categoria. Valor e categoria são opcionais, e o valor pode ser definido depois. Também dá para colar direto de uma planilha (colunas nome, valor, categoria). Até {LOTE_MAX} por vez.</span>
+        </div>
+
+        {loteText.trim() !== '' && (
+          <div className={styles.lotePreview} aria-live="polite">
+            <p className={styles.loteSummary}>
+              <b>{lote.valid.length}</b> {lote.valid.length === 1 ? 'pronto para cadastrar' : 'prontos para cadastrar'}
+              {lote.problems.length > 0 && <> · <b>{lote.problems.length}</b> {lote.problems.length === 1 ? 'linha ignorada' : 'linhas ignoradas'}</>}
+            </p>
+            {lote.valid.length > LOTE_MAX && <p className={styles.loteError}>A lista tem mais de {LOTE_MAX} procedimentos. Cadastre em partes.</p>}
+            {lote.problems.length > 0 && (
+              <ul className={styles.loteProblems}>
+                {lote.problems.map(pr => (
+                  <li key={pr.line}><span>Linha {pr.line}: {pr.raw || '(vazia)'}</span><em>{LOTE_PROBLEMA_LABEL[pr.problem]}</em></li>
+                ))}
+              </ul>
+            )}
+            {lote.valid.length > 0 && (
+              <ul className={styles.loteValid}>
+                {lote.valid.slice(0, 50).map(l => (
+                  <li key={l.line}>
+                    <span>{l.name}{l.category ? <small> · {l.category}</small> : null}</span>
+                    <b>{l.price > 0 ? formatCurrency(l.price) : 'A definir'}</b>
+                  </li>
+                ))}
+                {lote.valid.length > 50 && <li className={styles.loteMore}>e mais {lote.valid.length - 50}</li>}
+              </ul>
+            )}
+          </div>
+        )}
       </Modal>
     </div>
   )

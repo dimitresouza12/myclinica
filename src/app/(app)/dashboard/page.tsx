@@ -10,6 +10,7 @@ import { formatCurrency, formatCurrencyCompact } from '@/lib/utils'
 import { syncLeadAppointments } from '@/lib/sync-leads'
 import { hasWhatsAppAI } from '@/lib/planGates'
 import { nextAppointment } from '@/lib/dashboard/metrics'
+import { PAYMENT_METHOD_LABELS } from '@/lib/print'
 import { Icon } from '@/components/ui/Icon'
 import { Card } from '@/components/ui/Card'
 import { StatCard } from '@/components/ui/StatCard'
@@ -239,7 +240,7 @@ function DashboardContent() {
   const todayAppts: Appointment[] = data?.todayAppts ?? []
   const needsConfirm = todayAppts.filter(a => a.status === 'agendado').length
   const confirmedToday = todayAppts.filter(a => a.status === 'confirmado').length
-  const todayCash = data?.todayCash ?? { recebido: 0, aReceber: 0, aReceberRecords: [], previsto: 0 }
+  const todayCash = data?.todayCash ?? { recebido: 0, aReceber: 0, aReceberRecords: [], previsto: 0, porForma: [] }
   const monthlyData: MonthlyData[] = data?.monthlyData ?? []
   const revenueByCategory = data?.revenueByCategory ?? []
   // as pendências em si ficam na barra de cima; aqui só entram nas conclusões e dicas
@@ -544,6 +545,13 @@ function DashboardContent() {
                 <span>Recebido</span>
                 <span className={styles.cashNum}>{money(todayCash.recebido)}</span>
               </div>
+              {todayCash.porForma.length > 0 && (
+                <ul className={styles.cashMethods} aria-label="Recebido hoje por forma de pagamento">
+                  {todayCash.porForma.map(m => (
+                    <li key={m.method}><span>{PAYMENT_METHOD_LABELS[m.method] ?? m.method}</span><span>{money(m.total)}</span></li>
+                  ))}
+                </ul>
+              )}
               <div className={styles.cashRow}>
                 <span>A receber</span>
                 <span className={styles.cashNum}>{money(todayCash.aReceber)}</span>
