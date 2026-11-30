@@ -61,6 +61,8 @@ export function SignBox({ token, docId, text }: { token: string; docId: string; 
 
   async function submit() {
     setError('')
+    if (name.trim().length < 5) { setError('Digite seu nome completo para assinar.'); return }
+    if (!accepted) { setError('Marque a caixa de aceite para assinar.'); return }
     if (method === 'desenho' && !hasInk) { setError('Faça o desenho da assinatura.'); return }
     setBusy(true)
     try {
@@ -118,7 +120,7 @@ export function SignBox({ token, docId, text }: { token: string; docId: string; 
       </label>
 
       {error && <p className={styles.error} role="alert">{error}</p>}
-      <button type="button" className={styles.btn} disabled={busy || !accepted || name.trim().length < 5} onClick={submit}>
+      <button type="button" className={styles.btn} disabled={busy} onClick={submit}>
         {busy ? 'Assinando...' : 'Assinar documento'}
       </button>
     </div>

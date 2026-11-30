@@ -205,7 +205,7 @@ export function MinhaConta() {
             <p className={pwMsg.type === 'ok' ? styles.savedMsg : styles.pwError} role={pwMsg.type === 'ok' ? 'status' : 'alert'}>{pwMsg.text}</p>
           )}
           <div className={styles.saveRow}>
-            <button type="submit" className={styles.btnSave} disabled={pwSaving || !pwCurrent || !pwNew || !pwConfirm}>
+            <button type="submit" className={styles.btnSave} disabled={pwSaving}>
               {pwSaving ? 'Alterando...' : 'Alterar Senha'}
             </button>
             <button type="button" className={styles.btnGhost} onClick={handleSendResetLink} disabled={pwSaving}>

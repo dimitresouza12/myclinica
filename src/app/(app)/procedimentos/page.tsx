@@ -169,7 +169,8 @@ function ProcedimentosContent() {
   }
 
   async function handleSave() {
-    if (!clinic || !form.name) return
+    if (!clinic) return
+    if (!form.name.trim()) { showToast('error', 'Informe o nome do procedimento.'); return }
     setSaving(true)
     const payload = {
       clinic_id: clinic.id,
@@ -319,7 +320,7 @@ function ProcedimentosContent() {
         footer={
           <>
             <button type="button" className={btn.secondary} onClick={closeModal}>Cancelar</button>
-            <button type="button" className={btn.primary} onClick={handleSave} disabled={saving || !form.name.trim()}>
+            <button type="button" className={btn.primary} onClick={handleSave} disabled={saving}>
               {saving ? 'Salvando...' : 'Salvar'}
             </button>
           </>

@@ -80,7 +80,7 @@ function LoteModalCorpo({ alvo, clinicId, onClose, onSaved }: Props & { alvo: Lo
       footer={
         <>
           <button type="button" className={btn.secondary} onClick={onClose}>Cancelar</button>
-          <button type="button" className={btn.primary} onClick={salvar} disabled={saving || !form.lote.trim()}>
+          <button type="button" className={btn.primary} onClick={salvar} disabled={saving}>
             {saving ? 'Salvando...' : edit ? 'Salvar lote' : 'Criar lote'}
           </button>
         </>

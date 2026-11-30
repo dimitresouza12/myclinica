@@ -49,7 +49,9 @@ export function NewChatModal({ mode, colleagues, actions, online, onClose, onOpe
 
   async function createGroup() {
     const trimmed = name.trim()
-    if (busy || !trimmed || picked.length === 0) return
+    if (busy) return
+    if (!trimmed) { setError('Dê um nome ao grupo.'); return }
+    if (picked.length === 0) { setError('Escolha pelo menos uma pessoa para o grupo.'); return }
     setBusy(true); setError('')
     const r = await actions.createGroup(trimmed, picked)
     setBusy(false)
@@ -70,7 +72,7 @@ export function NewChatModal({ mode, colleagues, actions, online, onClose, onOpe
       footer={isGroup ? (
         <div className={styles.modalFoot}>
           <button type="button" className={btn.secondary} onClick={onClose} disabled={busy}>Cancelar</button>
-          <button type="button" className={btn.primary} onClick={() => void createGroup()} disabled={busy || !name.trim() || picked.length === 0}>
+          <button type="button" className={btn.primary} onClick={() => void createGroup()} disabled={busy}>
             {busy ? 'Criando…' : 'Criar grupo'}
           </button>
         </div>

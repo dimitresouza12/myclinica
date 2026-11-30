@@ -151,7 +151,19 @@ function EquipeContent() {
   const showRqeField = rqeColumnExists && formAreaIsMedico
   const rqePayload = showRqeField ? { rqe: form.rqe.trim() || null } : {}
   const [saving, setSaving] = useState(false)
-  const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [errorMsg, setErrorMsgState] = useState<string | null>(null)
+  const [errorSeq, setErrorSeq] = useState(0)
+  // Cada erro novo conta, mesmo repetido (limpar e repor a mesma frase no mesmo clique não muda o estado).
+  const setErrorMsg = (m: string | null) => { setErrorMsgState(m); if (m) setErrorSeq(n => n + 1) }
+  const errorRef = useRef<HTMLParagraphElement>(null)
+  // O erro mora no fim do formulário, que é longo: quem está no topo ou no botão Salvar não o via.
+  // Aviso em toast (sempre visível) e o texto rola para a vista.
+  useEffect(() => {
+    if (!errorSeq || !errorMsg) return
+    showToast('error', errorMsg)
+    errorRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [errorSeq])
   const [activeUserCount, setActiveUserCount] = useState(0)
   // Muda a cada recarga dos profissionais depois da primeira: a seção Acessos e permissões recarrega os logins junto.
   const [accessReload, setAccessReload] = useState(0)
@@ -257,7 +269,8 @@ function EquipeContent() {
   }
 
   async function handleSave() {
-    if (!clinic || !form.name.trim()) return
+    if (!clinic) return
+    if (!form.name.trim()) return setErrorMsg('Informe o nome do profissional.')
     setErrorMsg(null)
 
     if (editingProf) {
@@ -612,7 +625,7 @@ function EquipeContent() {
         footer={
           <>
             <button type="button" className={btn.secondary} onClick={() => setShowModal(false)}>Cancelar</button>
-            <button type="button" className={btn.primary} onClick={handleSave} disabled={saving || !form.name.trim() || (!editingProf && blockedByProfessionalLimit)}>
+            <button type="button" className={btn.primary} onClick={handleSave} disabled={saving}>
               {saving ? 'Salvando...' : 'Salvar'}
             </button>
           </>
@@ -806,7 +819,7 @@ function EquipeContent() {
           )}
         </div>
 
-        {errorMsg && <p className={f.error}>{errorMsg}</p>}
+        {errorMsg && <p ref={errorRef} className={f.error} role="alert">{errorMsg}</p>}
       </Modal>
 
       <Modal

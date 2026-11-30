@@ -14,6 +14,7 @@ import { PaymentLateBanner } from '@/components/layout/PaymentLateBanner'
 import { ToastContainer } from '@/components/ui/Toast'
 import { ConfirmDialogContainer } from '@/components/ui/ConfirmDialog'
 import { SpecialtyPickerModal } from '@/components/demo/SpecialtyPickerModal'
+import { ErrorScroller } from '@/components/ui/ErrorScroller'
 import { useTeamChatUi } from '@/hooks/useTeamChat'
 import styles from './app.module.css'
 
@@ -241,6 +242,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className={styles.shell}>
+      <ErrorScroller />
       {sidebarOpen && (
         <div className={styles.backdrop} onClick={() => setSidebarOpen(false)} />
       )}

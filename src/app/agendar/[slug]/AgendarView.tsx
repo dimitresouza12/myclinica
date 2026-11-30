@@ -91,6 +91,9 @@ export function AgendarView({ slug, context }: { slug: string; context: PublicCo
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     if (!professional || !day || !time || sending) return
+    if (!name.trim()) { setError('Informe seu nome.'); return }
+    if (!phone) { setError('Informe seu telefone com WhatsApp.'); return }
+    if (!consent) { setError('Marque a autorização de uso dos seus dados para continuar.'); return }
     setSending(true)
     setError('')
     try {
@@ -262,7 +265,7 @@ export function AgendarView({ slug, context }: { slug: string; context: PublicCo
             {error && <p className={styles.error} role="alert">{error}</p>}
             <div className={styles.actions}>
               <button type="button" className={styles.btnGhost} onClick={() => goStep('horario')}>Voltar</button>
-              <button type="submit" className={styles.btn} disabled={sending || !name.trim() || !phone || !consent}>{sending ? 'Enviando...' : 'Confirmar agendamento'}</button>
+              <button type="submit" className={styles.btn} disabled={sending}>{sending ? 'Enviando...' : 'Confirmar agendamento'}</button>
             </div>
             <p className={styles.legal}>
               {config.confirmMode === 'confirmado'

@@ -48,7 +48,8 @@ export function AdminClinicas({ clinics, onReload }: Props) {
   })
 
   async function handleCreateClinic() {
-    if (!newForm.name || !newForm.slug) return
+    if (!newForm.name) { showToast('error', 'Informe o nome da clínica.'); return }
+    if (!newForm.slug) { showToast('error', 'Informe o endereço (slug) da clínica.'); return }
     const phoneError = phoneInputError(newForm.phone)
     if (phoneError) { showToast('error', phoneError); return }
     setSaving(true)
@@ -203,7 +204,7 @@ export function AdminClinicas({ clinics, onReload }: Props) {
         footer={
           <>
             <button type="button" className={btn.secondary} onClick={() => setShowNewModal(false)}>Cancelar</button>
-            <button type="button" className={btn.primary} onClick={handleCreateClinic} disabled={saving || !newForm.name || !newForm.slug}>
+            <button type="button" className={btn.primary} onClick={handleCreateClinic} disabled={saving}>
               {saving ? 'Criando...' : 'Criar clínica'}
             </button>
           </>

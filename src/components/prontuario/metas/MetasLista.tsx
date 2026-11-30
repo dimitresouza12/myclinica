@@ -1,5 +1,6 @@
 'use client'
 import { useState } from 'react'
+import { showToast } from '@/components/ui/Toast'
 import { Icon } from '@/components/ui/Icon'
 import { DatePicker } from '@/components/ui/DatePicker'
 import { SelectMenu } from '@/components/ui/SelectMenu'
@@ -38,7 +39,8 @@ function GoalForm({ area, initial, showStatus, onSave, onCancel }: {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (!title.trim() || saving) return
+    if (saving) return
+    if (!title.trim()) { showToast('error', 'Dê um título para a meta.'); return }
     setSaving(true)
     const ok = await onSave({ title: title.trim(), domain: domain.trim() || null, criterion: criterion.trim() || null, target_date: target || null }, showStatus ? status : undefined)
     setSaving(false)
@@ -73,7 +75,7 @@ function GoalForm({ area, initial, showStatus, onSave, onCancel }: {
         </div>
       )}
       <div className={styles.btnRow}>
-        <button type="submit" className={`${styles.btn} ${styles.btnPrimary}`} disabled={!title.trim() || saving}>{saving ? 'Salvando...' : 'Salvar meta'}</button>
+        <button type="submit" className={`${styles.btn} ${styles.btnPrimary}`} disabled={saving}>{saving ? 'Salvando...' : 'Salvar meta'}</button>
         <button type="button" className={styles.btn} onClick={onCancel}>Cancelar</button>
       </div>
     </form>

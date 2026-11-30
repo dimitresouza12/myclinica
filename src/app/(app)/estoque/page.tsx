@@ -212,7 +212,8 @@ function EstoqueContent() {
   }
 
   async function handleSaveItem() {
-    if (!clinic || !itemForm.name.trim()) { setError('Nome é obrigatório.'); return }
+    if (!clinic) return
+    if (!itemForm.name.trim()) { setError('Nome é obrigatório.'); showToast('error', 'Informe o nome do produto.'); return }
     setSaving(true)
     setError('')
     const payload = {
@@ -640,7 +641,7 @@ function EstoqueContent() {
         footer={
           <>
             <button type="button" className={btn.secondary} onClick={closeModal}>Cancelar</button>
-            <button type="button" className={btn.primary} onClick={handleSaveItem} disabled={saving || !itemForm.name.trim()}>
+            <button type="button" className={btn.primary} onClick={handleSaveItem} disabled={saving}>
               {saving ? 'Salvando...' : editingItem ? 'Salvar alterações' : 'Cadastrar produto'}
             </button>
           </>

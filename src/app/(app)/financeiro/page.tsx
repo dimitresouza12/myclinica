@@ -305,6 +305,7 @@ function FinanceiroContent() {
 
   async function handleSave() {
     if (!clinic) return
+    if (!(parseFloat(form.total_amount) > 0)) { showToast('error', 'Informe o valor.'); return }
     setSaving(true)
     const original = editingId ? records.find(r => r.id === editingId) : undefined
     const dateChanged = !original?.created_at || localDateStr(original.created_at) !== form.record_date
@@ -644,7 +645,7 @@ function FinanceiroContent() {
           <>
             <button type="button" className={btn.secondary} onClick={closeModal}>Cancelar</button>
             <button type="button" className={btn.primary}
-              onClick={handleSave} disabled={saving || !form.total_amount}>
+              onClick={handleSave} disabled={saving}>
               {saving ? 'Salvando...' : (editingId ? 'Salvar alterações' : 'Salvar')}
             </button>
           </>

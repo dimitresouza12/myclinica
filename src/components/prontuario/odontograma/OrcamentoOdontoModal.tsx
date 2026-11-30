@@ -56,6 +56,7 @@ export function OrcamentoOdontoModal({ marks, record, patient, clinicId, dirty, 
   const patch = (key: string, p: Partial<Row>) => setEdits(e => ({ ...e, [key]: { ...e[key], ...p } }))
 
   async function confirm() {
+    if (chosen.length === 0) { showToast('error', 'Marque pelo menos um procedimento para adicionar ao plano.'); return }
     setSaving(true)
     const add: TreatmentPlanItem[] = chosen.map(r => ({ id: crypto.randomUUID(), description: r.description, value: r.value, approval: r.approval }))
     const payload = {
@@ -84,7 +85,7 @@ export function OrcamentoOdontoModal({ marks, record, patient, clinicId, dirty, 
         <>
           <span className={styles.total}>Total <b>{money(total)}</b>{temAprovado && <> &middot; Aprovado <b>{money(aprovado)}</b></>}</span>
           <button type="button" className={btn.secondary} onClick={onClose}>Cancelar</button>
-          <button type="button" className={btn.primary} onClick={confirm} disabled={saving || chosen.length === 0}>
+          <button type="button" className={btn.primary} onClick={confirm} disabled={saving}>
             {saving ? 'Adicionando...' : 'Adicionar ao plano'}
           </button>
         </>

@@ -133,6 +133,8 @@ export function ContratoFluxo({ plan, months, paymentMode, installments, default
 
   async function enviarCodigo() {
     if (!ag) return
+    if (!leu) { setErro(abriu ? 'Marque que leu o contrato para continuar.' : 'Abra o contrato e marque que leu para continuar.'); return }
+    if (phone.replace(/\D/g, '').length < 10) { setErro('Informe o celular com DDD para receber o código.'); return }
     setErro(''); setBusy(true)
     const r = await api<{ sentTo: string; resendAvailableAt: string }>(`/api/contrato-clinica/${ag.id}/codigo`, { method: 'POST', body: JSON.stringify({ phone }) })
     setBusy(false)
@@ -146,6 +148,8 @@ export function ContratoFluxo({ plan, months, paymentMode, installments, default
   async function assinar() {
     if (!ag) return
     setErro('')
+    if (!aceito) { setErro('Marque o aceite do contrato para assinar.'); return }
+    if (assinNome.trim().length < 5) { setErro('Digite seu nome completo para assinar.'); return }
     if (!/^\d{6}$/.test(codigo)) { setErro('Digite o código de 6 dígitos que chegou no WhatsApp.'); return }
     if (metodo === 'desenho' && !temTraco) { setErro('Faça o desenho da assinatura.'); return }
     setBusy(true)
@@ -235,7 +239,7 @@ export function ContratoFluxo({ plan, months, paymentMode, installments, default
           <PhoneInput id="cf-fone" className={styles.input} value={phone} onChange={setPhone} />
           {erro && <p className={styles.erro} role="alert"><Icon name="alert" size={13} /> {erro}</p>}
           <div className={styles.acoes}>
-            <button type="button" className={btn.primary} onClick={enviarCodigo} disabled={busy || !leu || phone.replace(/\D/g, '').length < 10}>{busy ? 'Enviando...' : 'Enviar código'}</button>
+            <button type="button" className={btn.primary} onClick={enviarCodigo} disabled={busy}>{busy ? 'Enviando...' : 'Enviar código'}</button>
             <button type="button" className={btn.secondary} onClick={onVoltar} disabled={busy}>Voltar</button>
           </div>
         </>
@@ -271,7 +275,7 @@ export function ContratoFluxo({ plan, months, paymentMode, installments, default
           </label>
           {erro && <p className={styles.erro} role="alert"><Icon name="alert" size={13} /> {erro}</p>}
           <div className={styles.acoes}>
-            <button type="button" className={btn.primary} onClick={assinar} disabled={busy || !aceito || assinNome.trim().length < 5}>{busy ? 'Assinando...' : 'Assinar contrato'}</button>
+            <button type="button" className={btn.primary} onClick={assinar} disabled={busy}>{busy ? 'Assinando...' : 'Assinar contrato'}</button>
             <button type="button" className={btn.secondary} onClick={() => { setErro(''); setEtapa('leitura') }} disabled={busy}>Voltar</button>
           </div>
         </>

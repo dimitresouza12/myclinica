@@ -234,9 +234,10 @@ function ComissoesContent() {
   }
 
   function addSpecificRule() {
-    if (!newRuleProc || !newRulePercent) return
+    if (!newRuleProc) { showToast('error', 'Escolha o procedimento da regra.'); return }
+    if (!newRulePercent) { showToast('error', 'Informe o percentual da regra.'); return }
     const pct = parseFloat(newRulePercent)
-    if (!pct || pct <= 0 || pct > 100) return
+    if (!pct || pct <= 0 || pct > 100) { showToast('error', 'O percentual deve ficar entre 0 e 100.'); return }
     setForm(p => ({
       ...p,
       specificRules: [...p.specificRules.filter(r => r.procedure_id !== newRuleProc), { procedure_id: newRuleProc, percent: newRulePercent, only_when_attended: newRuleAttended && !!p.professional_id }],
@@ -255,7 +256,8 @@ function ComissoesContent() {
   }
 
   async function handleSave() {
-    if (!clinic || !form.name.trim()) return
+    if (!clinic) return
+    if (!form.name.trim()) { showToast('error', 'Informe o nome de quem recebe a comissão.'); return }
     setSaving(true)
 
     const failSave = async (error?: { code?: string; message?: string } | null) => {
@@ -626,7 +628,7 @@ function ComissoesContent() {
         footer={
           <>
             <button type="button" className={btn.secondary} onClick={closeModal}>Cancelar</button>
-            <button type="button" className={btn.primary} onClick={handleSave} disabled={saving || !form.name.trim()}>
+            <button type="button" className={btn.primary} onClick={handleSave} disabled={saving}>
               {saving ? 'Salvando...' : 'Salvar'}
             </button>
           </>

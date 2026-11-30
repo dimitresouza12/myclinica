@@ -1410,7 +1410,9 @@ function AgendaContent() {
   }
 
   async function handleSave() {
-    if (!canEditAgenda || !clinic || !form.patient_id || !form.scheduled_at) return
+    if (!canEditAgenda || !clinic) return
+    if (!form.patient_id) { setSaveError('Escolha o paciente.'); showToast('error', 'Escolha o paciente.'); return }
+    if (!form.scheduled_at) { setSaveError('Escolha a data e o horário.'); showToast('error', 'Escolha a data e o horário.'); return }
     const duration = Number(form.duration_minutes)
     if (!Number.isFinite(duration) || duration < 15) {
       setSaveError('A duração deve ser de pelo menos 15 minutos.')
@@ -2075,7 +2077,8 @@ function AgendaContent() {
   }
 
   async function handleSaveBlock() {
-    if (!canEditAgenda || !clinic || !blockForm.scheduled_at) return
+    if (!canEditAgenda || !clinic) return
+    if (!blockForm.scheduled_at) { setBlockError('Escolha a data e o horário do bloqueio.'); showToast('error', 'Escolha a data e o horário do bloqueio.'); return }
     const duration = Number(blockForm.duration_minutes)
     if (!Number.isFinite(duration) || duration < 15) {
       setBlockError('A duração deve ser de pelo menos 15 minutos.')
@@ -2769,7 +2772,7 @@ function AgendaContent() {
         footer={
           <>
             <button type="button" className={btn.secondary} onClick={closeModal}>Cancelar</button>
-            <button type="button" className={btn.primary} onClick={handleSave} disabled={saving || !form.patient_id || !form.scheduled_at || (seriesOn && seriesPlan.ready && seriesPlan.included.length === 0)}>
+            <button type="button" className={btn.primary} onClick={handleSave} disabled={saving || (seriesOn && seriesPlan.ready && seriesPlan.included.length === 0)}>
               {saving ? 'Salvando...' : editingId ? 'Salvar alterações' : seriesOn && seriesPlan.ready ? `Criar ${seriesPlan.included.length} ${seriesPlan.included.length === 1 ? 'consulta' : 'consultas'}` : 'Salvar agendamento'}
             </button>
           </>
