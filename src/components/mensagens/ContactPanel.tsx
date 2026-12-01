@@ -134,7 +134,6 @@ export function ContactPanel({ conversation, open }: { conversation: WaConversat
             {canRegister && clinicId
               ? <button type="button" className={`${styles.btn} ${styles.btnPrimary}`} onClick={() => void startRegister()} disabled={checking}><Icon name="patients" size={16} />{checking ? 'Verificando…' : 'Cadastrar paciente'}</button>
               : <span className={styles.hint}>Você não tem permissão para cadastrar pacientes.</span>}
-            <Link className={styles.linkRow} href="/crm"><Icon name="crm" size={16} /><span>Abrir no CRM</span><Icon name="chevronRight" size={16} /></Link>
           </div>
           {registering && clinicId && (
             <PatientFormModal

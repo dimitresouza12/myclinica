@@ -26,7 +26,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'metas',         label: 'Metas',          icon: '', plusOnly: false, desc: 'Meta de receita da clínica' },
   { key: 'estoque',       label: 'Estoque',        icon: '', plusOnly: false, desc: 'Produtos, lotes e movimentações' },
   { key: 'equipe',        label: 'Equipe',         icon: '', plusOnly: false, desc: 'Profissionais da agenda e seus logins', note: 'Quem tem Equipe pode criar profissionais e acessos, mas nunca administradores nem permissões acima das suas. A seção Acessos e permissões da tela Equipe é só do administrador.' },
-  { key: 'crm',           label: 'CRM',            icon: '', plusOnly: false, desc: 'Funil de contatos e conversas', note: 'Mensagens (WhatsApp) usa este módulo.' },
+  { key: 'crm',           label: 'Mensagens',       icon: '', plusOnly: false, desc: 'Conversas de WhatsApp com pacientes e contatos' },
   { key: 'campanhas',     label: 'Campanhas',      icon: '', plusOnly: true,  desc: 'Envio de campanhas por WhatsApp' },
   { key: 'configuracoes', label: 'Configurações',  icon: '', plusOnly: false, desc: 'Dados da clínica, plano e integrações' },
 ]

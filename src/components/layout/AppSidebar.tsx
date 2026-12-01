@@ -47,7 +47,6 @@ const NAV_GROUPS: { title: string | null; items: NavItem[] }[] = [
     { path: '/equipe',        label: 'Equipe',        icon: 'team' },
   ] },
   { title: 'Captação', items: [
-    { path: '/crm',           label: 'CRM',           icon: 'crm' },
     { path: '/campanhas',     label: 'Campanhas',     icon: 'campaigns', plusOnly: true },
   ] },
 ]

@@ -6,7 +6,7 @@
 //  - Depois disso, cada mensagem aplica as regras de src/lib/crm/automation.ts (stageOnMessage): a clínica
 //    responde → Em conversa; o contato volta depois de Perdido → Novo. Mensagem automática (confirmação
 //    de consulta) não conta como conversa.
-//  - Agendado, Compareceu e o resto vêm da agenda e do silêncio (src/lib/crm/sync.ts).
+//  - Agendado, Compareceu e o resto vinham da agenda e do silêncio (rotina removida junto com a aba CRM).
 
 import { getAdminClient } from '@/lib/supabaseAdmin'
 import { isLidJid, normalizeBrPhone } from './phone'

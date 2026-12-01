@@ -1494,7 +1494,7 @@ export function AuthFlow({ variant }: { variant: 'login' | 'demo' }) {
                   <h3>1. Aceitação dos Termos</h3>
                   <p>Ao se cadastrar na plataforma My Clinica, você declara ter lido, compreendido e concordado com estes Termos de Uso. Caso não concorde com qualquer disposição, não prossiga com o cadastro.</p>
                   <h3>2. Descrição do Serviço</h3>
-                  <p>My Clinica é uma plataforma SaaS de gestão clínica que oferece funcionalidades de agenda, prontuário eletrônico, financeiro, estoque, CRM e integrações com ferramentas externas.</p>
+                  <p>My Clinica é uma plataforma SaaS de gestão clínica que oferece funcionalidades de agenda, prontuário eletrônico, financeiro, estoque e integrações com ferramentas externas.</p>
                   <h3>3. Período de Teste Gratuito (Trial)</h3>
                   <p>Ao realizar o cadastro, você terá acesso gratuito à plataforma por <strong>14 (quatorze) dias corridos</strong>, contados a partir da data do cadastro. A clínica já é criada em período de teste, sem necessidade de aprovação prévia. Durante o trial, todas as funcionalidades do plano escolhido no cadastro estarão disponíveis sem custo.</p>
                   <p>Após o encerramento do período de teste, o acesso será mantido somente mediante contratação de um dos planos pagos disponíveis. Não há cobrança automática ao término do trial — o acesso simplesmente será suspenso até a regularização.</p>

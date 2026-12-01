@@ -66,7 +66,7 @@ export const PLAN_CATALOG: Record<SellablePlan, PlanCatalogEntry> = {
     price: 'R$ 199,90/mês',
     priceValue: 199.90,
     professionalLimit: null,
-    description: 'Tudo do Ilimitado + atendente virtual com IA e CRM via WhatsApp.',
+    description: 'Tudo do Ilimitado + atendente virtual com IA via WhatsApp.',
     color: '#F59E0B',
   },
 }

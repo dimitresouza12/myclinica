@@ -3,7 +3,7 @@
 
 interface HomeCandidate { path: string; module: string; plusOnly?: boolean }
 
-// Ordem do menu (AppSidebar). Mensagens usa o módulo crm; Contratos usa prontuario.
+// Ordem do menu (AppSidebar). Mensagens usa o módulo crm (nome interno da permissão); Contratos usa prontuario.
 const HOME_ORDER: HomeCandidate[] = [
   { path: '/dashboard',     module: 'dashboard' },
   { path: '/agenda',        module: 'agenda' },
@@ -17,7 +17,6 @@ const HOME_ORDER: HomeCandidate[] = [
   { path: '/contratos',     module: 'prontuario' },
   { path: '/estoque',       module: 'estoque' },
   { path: '/equipe',        module: 'equipe' },
-  { path: '/crm',           module: 'crm' },
   { path: '/campanhas',     module: 'campanhas', plusOnly: true },
   { path: '/configuracoes', module: 'configuracoes' },
 ]

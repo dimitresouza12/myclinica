@@ -1,7 +1,8 @@
 // Servidor do Web Push do Chat da equipe: autenticação das rotas e configuração das chaves VAPID.
 // As chaves moram só nas variáveis de ambiente do servidor; sem elas o recurso fica desligado.
 import { NextResponse } from 'next/server'
-import webpush from 'web-push'
+// web-push 4 é só ESM e não tem export default: importa o espaço de nomes inteiro (setVapidDetails, sendNotification).
+import * as webpush from 'web-push'
 import { getAdminClient } from '@/lib/supabaseAdmin'
 
 export interface PushConfig { publicKey: string; privateKey: string; subject: string }

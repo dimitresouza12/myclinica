@@ -35,7 +35,7 @@ export async function middleware(request: NextRequest) {
   // Chamadas servidor→servidor com token próprio (Evolution e agendador): todas as clínicas
   // chegam pelo mesmo IP, então o limite por IP derrubaria o webhook em horário de pico.
   const isServerToServer =
-    pathname === '/api/whatsapp/webhook' || pathname === '/api/whatsapp/run-confirmations' || pathname === '/api/whatsapp/cleanup-media' || pathname === '/api/crm/automate'
+    pathname === '/api/whatsapp/webhook' || pathname === '/api/whatsapp/run-confirmations' || pathname === '/api/whatsapp/cleanup-media'
     // n8n -> MyClinica (automação das clínicas): autenticado por AUTOMACAO_N8N_KEY e limitado dentro da rota
     // (lib/automacaoIntegration.ts), porque o n8n chama de um IP só para todas as clínicas.
     || pathname.startsWith('/api/automacao/')

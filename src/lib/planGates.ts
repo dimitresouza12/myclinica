@@ -1,8 +1,8 @@
-// Mensagens (WhatsApp), confirmação automática e CRM (funil de leads) valem para TODOS os planos:
+// Mensagens (WhatsApp) e confirmação automática valem para TODOS os planos:
 // não há função de trava para eles. Só o que depende do atendente virtual com IA é exclusivo.
 const AI_PLANS = ['completo_plus'] as const
 
-/** Atendente virtual com IA (Ilimitado + IA): CRM de leads do agente (n8n), Campanhas e a sincronização de leads. */
+/** Atendente virtual com IA (Ilimitado + IA): Campanhas e a sincronização de leads do agente (n8n). */
 export function hasWhatsAppAI(plan: string | null | undefined): boolean {
   return AI_PLANS.includes(plan as typeof AI_PLANS[number])
 }

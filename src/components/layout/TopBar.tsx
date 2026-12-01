@@ -73,7 +73,6 @@ function Popover({ id, label, children, className }: { id: string; label: string
 /** Busca da barra: a palavra muda por tela. Onde a tela já tem lista para filtrar, filtra a lista; no resto abre o paciente. */
 const PAGE_SEARCH: { prefix: string; placeholder: string }[] = [
   { prefix: '/agenda',   placeholder: 'Buscar agendamentos' },
-  { prefix: '/crm',      placeholder: 'Buscar leads' },
   { prefix: '/estoque',  placeholder: 'Buscar produtos' },
   { prefix: '/mensagens', placeholder: 'Buscar conversas' },
 ]

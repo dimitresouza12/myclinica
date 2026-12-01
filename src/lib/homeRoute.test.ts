@@ -19,7 +19,7 @@ describe('firstAllowedRoute', () => {
   it('ignora módulo com can_view falso', () => {
     expect(firstAllowedRoute({ dashboard: { can_view: false }, agenda: { can_view: true } })).toBe('/agenda')
   })
-  it('Mensagens usa o módulo crm e vem antes do CRM', () => {
+  it('Mensagens usa o módulo crm', () => {
     expect(firstAllowedRoute(view('crm'))).toBe('/mensagens')
   })
   it('Campanhas só com plano plus', () => {
