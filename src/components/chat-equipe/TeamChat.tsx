@@ -4,6 +4,7 @@ import { useAuthStore } from '@/store/auth'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { Skeleton } from '@/components/ui/Skeleton'
+import { showToast } from '@/components/ui/Toast'
 import btn from '@/components/ui/button.module.css'
 import {
   useTeamChannelMembers, useTeamChannels, useTeamChatActions, useTeamChatEnabled, useTeamChatUi, useTeamDirectory,
@@ -13,7 +14,7 @@ import { buildChannelViews, type ChannelFilter, type ChannelView } from '@/lib/t
 import { isChatBackendMissing } from '@/lib/teamChat/errors'
 import type { TeamChannel, TeamChannelMember, TeamDirectoryEntry, TeamJumpRequest, TeamMessage } from '@/lib/teamChat/types'
 import { DEFAULT_SETTINGS } from '@/lib/whatsapp/settings'
-import { ChannelList, type SearchMode } from './ChannelList'
+import { ChannelList } from './ChannelList'
 import { ChatPanel } from './ChatPanel'
 import { NewChatModal } from './NewChatModal'
 import styles from './ChatEquipe.module.css'
@@ -62,16 +63,16 @@ function Board({ clinicId }: { clinicId: string }) {
   const actions = useTeamChatActions(clinicId, meId)
   const online = useTeamOnline(clinicId)
 
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(() => useTeamChatUi.getState().openRequest)
   const [seenId, setSeenId] = useState<string | null>(null)
-  const [mobileView, setMobileView] = useState<'list' | 'chat'>('list')
+  const [mobileView, setMobileView] = useState<'list' | 'chat'>(() => (useTeamChatUi.getState().openRequest ? 'chat' : 'list'))
   const [query, setQuery] = useState('')
-  const [searchMode, setSearchMode] = useState<SearchMode>('channels')
-  // filtro por tipo da lista: só em memória, não vai para o localStorage
+  // filtro da lista: só em memória, não vai para o localStorage
   const [filter, setFilter] = useState<ChannelFilter>('all')
   const [jump, setJump] = useState<TeamJumpRequest | null>(null)
   const clearJump = useCallback(() => setJump(null), [])
   const [modal, setModal] = useState<'direct' | 'group' | null>(null)
+  const [openingId, setOpeningId] = useState<string | null>(null)
   // "agora" para rótulos de data: muda a cada minuto, sem chamar Date.now() no render
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
@@ -93,8 +94,8 @@ function Board({ clinicId }: { clinicId: string }) {
   )
   const selected = useMemo<ChannelView | null>(() => views.find(v => v.channel.id === selectedId) ?? null, [views, selectedId])
   const msgsQ = useTeamMessages(clinicId, selected ? selected.channel.id : null)
-  // busca nas mensagens de todas as conversas (a da conversa aberta mora no ChatPanel)
-  const messageSearch = useTeamMessageSearch(clinicId, query, null, searchMode === 'messages')
+  // a mesma busca da lista também procura no texto das mensagens de todas as conversas (a da conversa aberta mora no ChatPanel)
+  const messageSearch = useTeamMessageSearch(clinicId, query, null)
 
   // canal aberto: o Realtime (na barra lateral) lê isto para não contar como não lida a mensagem que chega com a conversa à vista
   const setActive = useTeamChatUi(s => s.setActive)
@@ -102,6 +103,21 @@ function Board({ clinicId }: { clinicId: string }) {
     setActive(selectedId)
     return () => setActive(null)
   }, [selectedId, setActive])
+
+  // o aviso de mensagem nova (clicado em outra tela) pede para abrir a conversa; vale também com o chat já aberto
+  // (se o aviso foi clicado em outra tela, o pedido já está na loja quando o chat monta: o estado inicial o lê)
+  useEffect(() => {
+    useTeamChatUi.getState().requestOpen(null)
+    return useTeamChatUi.subscribe(s => {
+      const id = s.openRequest
+      if (!id) return
+      setJump(null)
+      setSelectedId(id)
+      setMobileView('chat')
+      setQuery('')
+      s.requestOpen(null)
+    })
+  }, [])
 
   // abrir um canal com não lidas (e as que chegam com ele aberto) marca como lido
   const visible = usePageVisible()
@@ -137,6 +153,16 @@ function Board({ clinicId }: { clinicId: string }) {
     if (!keepQuery) setQuery('')
   }
 
+  /** um toque num colega do bloco "Equipe": abre (ou cria) a conversa direta */
+  async function openColleague(clinicUserId: string) {
+    if (openingId) return
+    setOpeningId(clinicUserId)
+    const r = await actions.openDirect(clinicUserId)
+    setOpeningId(null)
+    if ('error' in r) { showToast('error', r.error); return }
+    openChannel(r.id)
+  }
+
   /** resultado da busca: abre o canal e pede para rolar até a mensagem (o painel carrega páginas anteriores se for preciso) */
   function openMessage(m: TeamMessage) {
     setJump({ channelId: m.channel_id, messageId: m.id, nonce: Date.now() })
@@ -162,15 +188,15 @@ function Board({ clinicId }: { clinicId: string }) {
             now={now}
             timezone={TIMEZONE}
             onSelect={v => openChannel(v.channel.id)}
-            onNewDirect={() => setModal('direct')}
-            onNewGroup={() => setModal('group')}
-            searchMode={searchMode}
-            onSearchMode={setSearchMode}
+            onNewChat={() => setModal('direct')}
             filter={filter}
             onFilter={setFilter}
             search={messageSearch}
             onPickMessage={openMessage}
             online={online}
+            colleagues={directory.filter(d => !d.is_me)}
+            openingId={openingId}
+            onOpenColleague={id => { void openColleague(id) }}
           />
           {/* key: o rascunho e a resposta em andamento não passam de uma conversa para outra */}
           <ChatPanel
@@ -197,7 +223,9 @@ function Board({ clinicId }: { clinicId: string }) {
       </div>
       {modal && (
         <NewChatModal
+          key={modal}
           mode={modal}
+          onSwitchToGroup={() => setModal('group')}
           colleagues={directory.filter(d => !d.is_me)}
           actions={actions}
           online={online}
@@ -234,7 +262,7 @@ export function TeamChat() {
       : <Unavailable title="Não foi possível abrir o chat" description="Confira a conexão e tente de novo. Se o problema continuar, fale com o suporte." onRetry={() => { void enabledQ.refetch() }} />
   }
   if (!enabledQ.data) {
-    return <Unavailable title="Chat indisponível" description="O chat da equipe fica disponível para clínicas com 3 ou mais profissionais cadastrados." />
+    return <Unavailable title="Chat indisponível" description="O chat da equipe não está habilitado para esta clínica. Fale com o suporte." />
   }
   return <Board clinicId={clinicId} />
 }

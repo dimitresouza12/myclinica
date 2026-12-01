@@ -12,7 +12,7 @@ const CODES: Record<string, string> = {
   message_not_found: 'Não foi possível alterar a mensagem. Ela pode já ter sido apagada.',
   invalid_body: 'Escreva uma mensagem de 1 a 4.000 caracteres.',
   channel_not_writable: 'Você não pode enviar mensagens nesta conversa.',
-  invalid_attachment_kind: 'Este tipo de anexo não é aceito. Envie uma foto ou um áudio.',
+  invalid_attachment_kind: 'Este tipo de anexo não é aceito. Envie uma foto, um áudio ou um PDF.',
   invalid_attachment_mime: 'Este formato de arquivo não é aceito.',
   attachment_too_large: 'O arquivo passa do tamanho permitido.',
   invalid_attachment_size: 'O tamanho do arquivo não é válido.',

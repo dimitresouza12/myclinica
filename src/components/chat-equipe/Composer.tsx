@@ -7,13 +7,15 @@ import { showToast } from '@/components/ui/Toast'
 import { memberRoleLabel, normalizeSearch, type ReadOnlyReason } from '@/lib/teamChat/format'
 import { MAX_PATIENT_TOKENS, composeBody, countPatientTokens, detectMention, tokensReserve } from '@/lib/teamChat/richText'
 import { ImageCompressError, compressImage } from '@/lib/teamChat/compress'
-import { MAX_CAPTION, audioLimitLabel, maxAudioMsForMime } from '@/lib/teamChat/attachments'
+import { MAX_CAPTION, MAX_PDF_BYTES, PDF_MIME, audioLimitLabel, cleanFileName, hasPdfSignature, looksLikePdf, maxAudioMsForMime } from '@/lib/teamChat/attachments'
+import { formatBytes } from '@/lib/whatsapp/media'
 import type { TeamAttachmentInput } from '@/hooks/useTeamChat'
 import type { TeamChannelKind, TeamChannelMember, TeamDirectoryEntry } from '@/lib/teamChat/types'
 import { ChannelAvatar } from './ChannelAvatar'
 import { ImagePreview, type ImagePreviewState } from './ImagePreview'
 import { RecordingBar } from './RecordingBar'
 import { canRecordAudio, useTeamVoiceRecorder } from './useTeamVoiceRecorder'
+import { PdfPreview, type PdfPreviewState } from './PdfPreview'
 import { PatientPickerModal } from './PatientPickerModal'
 import { PresenceDot } from './PresenceDot'
 import styles from './ChatEquipe.module.css'
@@ -72,6 +74,8 @@ function ComposerBase({ ref, ...p }: Props) {
   // foto escolhida (preparando ou pronta para enviar) e a legenda; o rascunho de texto não guarda anexo
   const [preview, setPreview] = useState<ImagePreviewState | null>(null)
   const [caption, setCaption] = useState('')
+  // PDF escolhido, esperando a confirmação (usa a mesma legenda da foto: só um dos dois fica aberto)
+  const [pdf, setPdf] = useState<PdfPreviewState | null>(null)
   const previewTick = useRef(0)
   const previewRef = useRef<ImagePreviewState | null>(null)
   const canRecord = useSyncExternalStore(() => () => undefined, canRecordAudio, () => false)
@@ -114,6 +118,9 @@ function ComposerBase({ ref, ...p }: Props) {
   const textMax = Math.max(0, MAX_BODY - tokensReserve(cited))
   const counterLeft = MAX_BODY - draftBody.length
   const noPatients = p.kind === 'general'
+  const patientBlock = noPatients
+    ? 'Não dá para citar paciente no canal Geral: a conversa é de toda a equipe, e nem todos têm acesso ao cadastro. Use uma conversa direta ou um grupo.'
+    : cited.length >= MAX_PATIENT_TOKENS ? `Uma mensagem pode citar até ${MAX_PATIENT_TOKENS} pacientes.` : null
   const showMic = canRecord && !draftBody
 
   const resize = useCallback(() => {
@@ -192,6 +199,7 @@ function ComposerBase({ ref, ...p }: Props) {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
+    if (looksLikePdf(file)) { await pickPdf(file); return }
     const tick = ++previewTick.current
     setPreview({ status: 'preparing' })
     setCaption('')
@@ -205,6 +213,40 @@ function ComposerBase({ ref, ...p }: Props) {
       showToast('error', err instanceof ImageCompressError ? err.message : 'Não foi possível preparar a foto.')
       requestAnimationFrame(() => attachBtnRef.current?.focus())
     }
+  }
+
+  async function pickPdf(file: File) {
+    if (file.size > MAX_PDF_BYTES) {
+      showToast('error', `O PDF tem ${formatBytes(file.size)} e passa do limite de ${formatBytes(MAX_PDF_BYTES)}. Escolha um menor.`)
+      return
+    }
+    if (file.size === 0) { showToast('error', 'O arquivo está vazio.'); return }
+    try {
+      const head = new Uint8Array(await file.slice(0, 5).arrayBuffer())
+      if (!hasPdfSignature(head)) { showToast('error', 'Este arquivo não é um PDF válido.'); return }
+    } catch {
+      showToast('error', 'Não foi possível ler o arquivo.')
+      return
+    }
+    previewTick.current++
+    setPreview(null)
+    setCaption('')
+    setPdf({ file, name: cleanFileName(file.name) })
+  }
+
+  function closePdf() {
+    setPdf(null)
+    setCaption('')
+    requestAnimationFrame(() => attachBtnRef.current?.focus())
+  }
+
+  function sendPdf() {
+    if (!pdf || p.readOnly) return
+    p.onSendAttachment({
+      kind: 'file', blob: pdf.file, mime: PDF_MIME, fileName: pdf.name,
+      caption: caption.trim().slice(0, MAX_CAPTION),
+    })
+    closePdf()
   }
 
   function closePreview() {
@@ -241,7 +283,7 @@ function ComposerBase({ ref, ...p }: Props) {
   }
 
   // o campo some enquanto grava ou escolhe a foto: ao voltar, ajusta a altura; ao sair, a lista segue no fim
-  const boxShown = rec.phase === 'idle' && !preview
+  const boxShown = rec.phase === 'idle' && !preview && !pdf
   useEffect(() => {
     if (boxShown) { if (taRef.current?.value) resize() } else onResize()
   }, [boxShown, resize, onResize])
@@ -317,6 +359,8 @@ function ComposerBase({ ref, ...p }: Props) {
             )}
             {rec.phase !== 'idle' ? (
               <RecordingBar phase={rec.phase} startedAt={rec.startedAt} maxMs={rec.maxMs} meter={rec.meter} onCancel={cancelRecording} onSend={() => void sendRecording(false)} />
+            ) : pdf ? (
+              <PdfPreview state={pdf} caption={caption} onCaption={setCaption} onCancel={closePdf} onSend={sendPdf} />
             ) : preview ? (
               <ImagePreview state={preview} caption={caption} onCaption={setCaption} onCancel={closePreview} onSend={sendImage} />
             ) : (
@@ -324,12 +368,11 @@ function ComposerBase({ ref, ...p }: Props) {
               <button
                 type="button"
                 className={styles.patientBtn}
-                onClick={() => setPicking(true)}
-                disabled={noPatients || cited.length >= MAX_PATIENT_TOKENS}
+                onClick={() => { if (patientBlock) showToast('error', patientBlock); else setPicking(true) }}
+                // não usa `disabled`: o toque precisa chegar aqui para explicar o motivo (no celular não existe tooltip)
+                aria-disabled={!!patientBlock}
                 aria-label="Citar paciente"
-                title={noPatients
-                  ? 'Não é possível citar paciente no canal Geral: a conversa é de toda a equipe, e nem todos têm acesso ao cadastro.'
-                  : cited.length >= MAX_PATIENT_TOKENS ? `Uma mensagem pode citar até ${MAX_PATIENT_TOKENS} pacientes` : 'Citar paciente'}
+                title={patientBlock ?? 'Citar paciente'}
               >
                 <Icon name="patients" size={18} />
                 <span className={styles.patientBtnLabel}>Paciente</span>
@@ -339,8 +382,8 @@ function ComposerBase({ ref, ...p }: Props) {
                 type="button"
                 className={`${styles.iconBtn} ${styles.attachBtn}`}
                 onClick={() => fileRef.current?.click()}
-                aria-label="Anexar foto"
-                title="Anexar foto"
+                aria-label="Anexar foto ou PDF"
+                title="Anexar foto ou PDF"
               >
                 <Icon name="paperclip" size={20} />
               </button>
@@ -382,7 +425,7 @@ function ComposerBase({ ref, ...p }: Props) {
               </button>
             </div>
             )}
-            <input ref={fileRef} type="file" accept="image/*" className={styles.srOnly} tabIndex={-1} aria-hidden="true" onChange={e => void onPickFile(e)} />
+            <input ref={fileRef} type="file" accept="image/*,application/pdf,.pdf" className={styles.srOnly} tabIndex={-1} aria-hidden="true" onChange={e => void onPickFile(e)} />
           </div>
           {counterLeft <= 500 && (
             <div className={`${styles.counter} ${counterLeft <= 0 ? styles.counterOver : ''}`} aria-hidden="true">

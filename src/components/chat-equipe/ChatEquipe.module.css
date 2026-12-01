@@ -60,7 +60,9 @@
 .listActions > button { flex: 1; min-width: 0; height: 44px; padding: 0 12px; }
 .convs { flex: 1; overflow-y: auto; }
 .conv { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--border-subtle); background: none; min-height: 68px; cursor: pointer; color: inherit; font: inherit; }
-.conv:hover { background: var(--bg-tertiary); }
+.conv:hover:not(:disabled) { background: var(--bg-tertiary); }
+.conv:disabled { cursor: progress; opacity: 0.7; }
+.sectionLabel { padding: 12px 14px 6px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-secondary); border-bottom: 1px solid var(--border-subtle); }
 .convOn, .convOn:hover { background: var(--bg-tertiary); }
 .avatar { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: var(--fs-sm); font-weight: 600; background: var(--av0-bg); color: var(--av0-fg); flex-shrink: 0; }
 .tone0 { background: var(--av0-bg); color: var(--av0-fg); }
@@ -125,6 +127,14 @@
 .time { display: flex; justify-content: flex-end; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--msg-meta); margin-top: 2px; font-variant-numeric: tabular-nums; white-space: normal; }
 .deleted { font-style: italic; color: var(--msg-meta); }
 .sendNote { font-size: var(--fs-xs); color: var(--msg-meta); }
+.receipt { font-size: var(--fs-xs); color: var(--msg-meta); }
+.ackRow { display: flex; margin-top: 6px; }
+.ackBtn { min-height: 36px; padding: 4px 14px; border-radius: 18px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--text-primary); font: inherit; font-size: var(--fs-xs); font-weight: 600; cursor: pointer; }
+.ackBtn:hover { border-color: var(--brand-accent); }
+.ackBtn:focus-visible { outline: 2px solid var(--brand-accent); outline-offset: 2px; }
+@media (pointer: coarse) { .ackBtn { min-height: 44px; padding: 4px 18px; } }
+/* celular: o dedo pode arrastar a bolha para o lado (responder) e segurar (menu); o texto se copia pelo menu */
+@media (pointer: coarse) { .b { touch-action: pan-y; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; } .b textarea { user-select: text; -webkit-user-select: text; } }
 .outFailed { border: 1px solid var(--danger); }
 .errText { display: block; margin-top: 4px; font-size: var(--fs-xs); color: var(--danger-text); }
 .failActions { display: flex; gap: 6px; justify-content: flex-end; margin-top: 2px; }
@@ -185,6 +195,7 @@
 .pickRow:hover:not(:disabled) { background: var(--bg-tertiary); }
 .pickRow:disabled { opacity: 0.6; cursor: progress; }
 .pickRowOn { background: var(--brand-light); }
+.pickGroupIcon { width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; background: var(--brand-light); color: var(--brand-text); }
 .pickText { min-width: 0; flex: 1; display: flex; flex-direction: column; }
 .pickText b { font-size: var(--fs-md); font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pickText span { font-size: var(--fs-xs); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -197,6 +208,9 @@
 .modalFoot { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 
 /* ── filtro por tipo e rótulo de tipo na lista ── */
+.pushRow { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; border-radius: 12px; background: var(--bg-tertiary); color: var(--text-secondary); font-size: var(--fs-xs); }
+.pushText { flex: 1; min-width: 0; line-height: 1.35; }
+.pushRow .iconBtn { flex: none; }
 .filterRow { display: flex; flex-wrap: wrap; gap: 6px; }
 .filterChip { display: inline-flex; align-items: center; gap: 6px; }
 .chipCount { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--brand-primary); color: #06312B; font-size: var(--fs-2xs); font-weight: 600; display: inline-grid; place-items: center; font-variant-numeric: tabular-nums; }
@@ -269,8 +283,8 @@
 .mentionOpt .pickText span { color: var(--opt-sub); }
 .mentionOpt:focus-visible { outline: 2px solid var(--brand-accent); outline-offset: -2px; }
 .patientBtn { height: 44px; min-width: 44px; padding: 0 12px; border: 0; border-radius: 22px; background: none; color: var(--text-secondary); display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; font-size: var(--fs-sm); font-weight: 600; cursor: pointer; flex-shrink: 0; }
-.patientBtn:hover:not(:disabled) { background: var(--bg-tertiary); color: var(--text-primary); }
-.patientBtn:disabled { opacity: 0.45; cursor: not-allowed; }
+.patientBtn:hover:not(:disabled):not([aria-disabled="true"]) { background: var(--bg-tertiary); color: var(--text-primary); }
+.patientBtn:disabled, .patientBtn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
 .patientBtn:focus-visible { outline: 2px solid var(--brand-accent); outline-offset: 2px; }
 .citedRow { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .citedChip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 32px; padding: 0 4px 0 10px; border-radius: 999px; border: 1px solid var(--border-color); background: var(--bg-primary); color: var(--msg-author); font-size: var(--fs-sm); font-weight: 600; }
@@ -313,6 +327,17 @@
 .attError { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px; text-align: center; font-size: var(--fs-xs); color: var(--msg-meta); white-space: normal; }
 .attExpired { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 12px; margin-bottom: 2px; border-radius: 10px; background: var(--quote-in-bg); color: var(--msg-meta); font-size: var(--fs-sm); }
 .out .attExpired { background: var(--quote-out-bg); }
+.pdfPrevCard, .pdfCard { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 10px 12px; border-radius: 12px; background: var(--quote-in-bg); color: inherit; text-decoration: none; }
+.pdfPrevCard { background: var(--bg-tertiary); color: var(--text-primary); }
+.out .pdfCard { background: var(--quote-out-bg); }
+a.pdfCard { min-height: 52px; cursor: pointer; }
+a.pdfCard:hover .pdfAction { text-decoration: underline; }
+a.pdfCard:focus-visible { outline: 2px solid var(--brand-accent); outline-offset: 2px; }
+.pdfIcon { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 10px; background: var(--brand-accent); color: #fff; }
+.pdfMeta { display: flex; flex-direction: column; min-width: 0; flex: 1; font-size: var(--fs-xs); color: var(--msg-meta); }
+.pdfPrevCard .pdfMeta { color: var(--text-secondary); }
+.pdfName { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); font-weight: 600; color: inherit; }
+.pdfAction { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: var(--fs-xs); font-weight: 600; }
 .attNote { display: block; margin-top: 2px; font-size: var(--fs-xs); color: var(--msg-meta); }
 .attAudio { min-width: 0; }
 .attAudioLoad, .attAudioErr { display: flex; align-items: center; gap: 8px; min-height: 44px; min-width: 220px; font-size: var(--fs-sm); color: var(--msg-meta); white-space: normal; }

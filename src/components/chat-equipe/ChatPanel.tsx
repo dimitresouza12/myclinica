@@ -8,7 +8,7 @@ import { Spinner } from '@/components/ui/Spinner'
 import { showToast } from '@/components/ui/Toast'
 import { withDaySeparators } from '@/lib/whatsapp/inbox'
 import { startsAuthorRun } from '@/lib/whatsapp/bubble'
-import { quotePreview, type ChannelView } from '@/lib/teamChat/format'
+import { quotePreview, readReceiptLabel, type ChannelView } from '@/lib/teamChat/format'
 import { buildMentionIndex } from '@/lib/teamChat/richText'
 import { useTeamMessageSearch, type TeamAttachmentInput, type TeamChatActions } from '@/hooks/useTeamChat'
 import type { TeamDirectoryEntry, TeamJumpRequest, TeamMessage, TeamMessagesCache, TeamMessageView } from '@/lib/teamChat/types'
@@ -195,6 +195,11 @@ export function ChatPanel(p: Props) {
     else void actions.send(msg.channel_id, msg.body, msg.reply_to_id, msg.id)
   }, [actions])
 
+  /** "Ciente": responde à mensagem sem o trabalho de escrever (para avisos como "paciente chegou") */
+  const onAck = useCallback((msg: TeamMessageView) => {
+    if (channelId) void actions.send(channelId, 'Ciente', msg.id)
+  }, [actions, channelId])
+
   function pickResult(m: TeamMessage) {
     closeSearch()
     p.onRequestJump(m.id)
@@ -244,6 +249,10 @@ export function ChatPanel(p: Props) {
   const writable = view.readOnly === null
   const showNewBelow = !atBottom && !!lastId && lastId !== seenLast
   const otherOnline = !!view.otherUserId && p.online.has(view.otherUserId)
+  // "Lida" só na minha última mensagem; "Ciente" só na última da conversa, quando é de outra pessoa
+  const lastMine = [...messages].reverse().find(x => x.sender_clinic_user_id === meId && !x.sendState && !x.deleted_at)
+  const receipt = lastMine ? readReceiptLabel({ kind, sentAt: lastMine.created_at, members: view.members, meId }) : null
+  const ackId = writable && lastMsg && !lastMsg.sendState && !lastMsg.deleted_at && lastMsg.sender_clinic_user_id !== meId ? lastMsg.id : null
   // gerencia o grupo quem o criou ou é administrador da clínica (o mesmo cargo que enxerga conversas alheias como "Somente leitura")
   const me = p.directory.find(d => d.is_me)
   const canManageGroup = kind === 'group' && view.isMember && (!!meId && view.channel.created_by === meId || me?.role === 'admin')
@@ -279,8 +288,8 @@ export function ChatPanel(p: Props) {
             className={`${styles.iconBtn} ${view.muted ? styles.iconBtnOn : ''}`}
             onClick={() => void toggleMute()}
             aria-pressed={view.muted}
-            aria-label="Silenciar esta conversa"
-            title={view.muted ? 'Conversa silenciada: toque para reativar' : 'Silenciar esta conversa'}
+            aria-label={view.muted ? 'Reativar avisos desta conversa' : 'Silenciar esta conversa'}
+            title={view.muted ? 'Conversa silenciada: toque para reativar os avisos' : 'Silenciar os avisos desta conversa'}
           >
             <span className={view.muted ? styles.mutedMark : undefined}><Icon name="bell" size={20} /></span>
           </button>
@@ -409,6 +418,9 @@ export function ChatPanel(p: Props) {
                 onRetry={onRetry}
                 onDiscard={actions.discard}
                 onJump={jumpTo}
+                receipt={lastMine && m.id === lastMine.id ? receipt : null}
+                quickAck={m.id === ackId}
+                onAck={onAck}
               />
             )
           })}

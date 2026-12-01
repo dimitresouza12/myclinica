@@ -20,12 +20,14 @@ interface Props {
   /** logins online agora (clinic_user_id) */
   online: ReadonlySet<string>
   onClose: () => void
+  /** "Novo grupo" mora dentro da Nova conversa: troca o modal para o modo grupo */
+  onSwitchToGroup: () => void
   /** conversa criada ou aberta: a tela seleciona o canal */
   onOpened: (channelId: string) => void
 }
 
 /** Nova conversa (escolher um colega) e novo grupo (nome + colegas). Montado só enquanto aberto, então o estado recomeça a cada vez. */
-export function NewChatModal({ mode, colleagues, actions, online, onClose, onOpened }: Props) {
+export function NewChatModal({ mode, colleagues, actions, online, onClose, onSwitchToGroup, onOpened }: Props) {
   const [query, setQuery] = useState('')
   const [name, setName] = useState('')
   const [picked, setPicked] = useState<string[]>([])
@@ -84,6 +86,14 @@ export function NewChatModal({ mode, colleagues, actions, online, onClose, onOpe
             <label htmlFor="team-group-name">Nome do grupo</label>
             <input id="team-group-name" value={name} maxLength={80} onChange={e => setName(e.target.value)} placeholder="Ex.: Plantão de sábado" autoComplete="off" autoFocus />
           </div>
+        )}
+
+        {!isGroup && (
+          <button type="button" className={styles.pickRow} onClick={onSwitchToGroup} disabled={busy}>
+            <span className={styles.pickGroupIcon} aria-hidden="true"><Icon name="team" size={20} /></span>
+            <span className={styles.pickText}><b>Novo grupo</b><span>Reúna várias pessoas numa conversa</span></span>
+            <Icon name="chevronRight" size={16} aria-hidden="true" />
+          </button>
         )}
 
         <SearchInput placeholder="Buscar colega" value={query} onChange={setQuery} />

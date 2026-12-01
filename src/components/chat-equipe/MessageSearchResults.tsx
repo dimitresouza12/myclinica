@@ -29,11 +29,14 @@ interface Props {
   now: Date
   timezone: string
   onPick: (m: TeamMessage) => void
+  /** dentro da lista de conversas: sem aviso de mínimo de letras e com um "nada encontrado" discreto */
+  embedded?: boolean
 }
 
 /** Lista de resultados da busca nas mensagens: canal, autor, trecho com o termo destacado e quando foi enviada. */
 export function MessageSearchResults(p: Props) {
   if (!p.active) {
+    if (p.embedded) return null
     return <p className={styles.searchHint}>Digite pelo menos {TEAM_SEARCH_MIN} letras para buscar nas mensagens.</p>
   }
   if (p.error) {
@@ -50,6 +53,7 @@ export function MessageSearchResults(p: Props) {
     .filter((r): r is { m: TeamMessage; channel: string } => r.channel !== null)
 
   if (rows.length === 0) {
+    if (p.embedded) return <p className={styles.searchHint}>Nenhuma mensagem com esse texto.</p>
     return <EmptyState compact icon="search" title="Nenhuma mensagem encontrada" description="Tente outras palavras." />
   }
 

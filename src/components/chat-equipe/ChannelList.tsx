@@ -7,13 +7,15 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import btn from '@/components/ui/button.module.css'
 import { listTimeLabel } from '@/lib/whatsapp/inbox'
 import type { useTeamMessageSearch } from '@/hooks/useTeamChat'
+import { TEAM_SEARCH_MIN } from '@/hooks/useTeamChat'
 import {
-  CHANNEL_FILTERS, arrangeChannelViews, lastPreview, normalizeSearch, unreadByFilter, type ChannelFilter, type ChannelView,
+  arrangeChannelViews, availableFilters, lastPreview, memberRoleLabel, normalizeSearch, unreadByFilter, type ChannelFilter, type ChannelView,
 } from '@/lib/teamChat/format'
 import type { TeamDirectoryEntry, TeamMessage } from '@/lib/teamChat/types'
 import { ChannelAvatar } from './ChannelAvatar'
 import { MessageSearchResults } from './MessageSearchResults'
 import { PresenceDot } from './PresenceDot'
+import { PushPrompt } from './PushPrompt'
 import styles from './ChatEquipe.module.css'
 
 interface Props {
@@ -29,50 +31,54 @@ interface Props {
   now: Date
   timezone: string
   onSelect: (view: ChannelView) => void
-  onNewDirect: () => void
-  onNewGroup: () => void
-  /** o que a busca procura: nomes de conversas ou o texto das mensagens */
-  searchMode: SearchMode
-  onSearchMode: (m: SearchMode) => void
-  /** filtro por tipo (só em memória: quem guarda é a tela) */
+  onNewChat: () => void
+  /** filtro da lista (só em memória: quem guarda é a tela); vale 'all' quando o filtro escolhido deixa de existir */
   filter: ChannelFilter
   onFilter: (f: ChannelFilter) => void
   search: ReturnType<typeof useTeamMessageSearch>
   onPickMessage: (m: TeamMessage) => void
   /** logins online agora (clinic_user_id) */
   online: ReadonlySet<string>
+  /** colegas ativos (sem o próprio login): os que ainda não têm conversa direta aparecem no bloco "Equipe" */
+  colleagues: TeamDirectoryEntry[]
+  /** colega cuja conversa está sendo aberta agora (desliga os outros toques) */
+  openingId: string | null
+  onOpenColleague: (clinicUserId: string) => void
 }
-
-export type SearchMode = 'channels' | 'messages'
 
 export function ChannelList(p: Props) {
   const q = normalizeSearch(p.query)
-  const inMessages = p.searchMode === 'messages'
+  // uma busca só: acha conversas pelo nome e, logo abaixo, mensagens pelo texto
+  const searchingMessages = p.query.trim().length >= TEAM_SEARCH_MIN
   const channelTitles = new Map(p.views.map(v => [v.channel.id, v.title]))
-  const visible = arrangeChannelViews(p.views, p.filter, q)
+  const filters = availableFilters(p.views)
+  const filter: ChannelFilter = filters.some(f => f.value === p.filter) ? p.filter : 'all'
+  const visible = arrangeChannelViews(p.views, filter, q)
   const unreadChips = unreadByFilter(p.views)
+  // colegas sem conversa direta ainda: um toque abre a conversa (quem já tem conversa a vê na lista acima)
+  const withDirect = new Set(p.views.filter(v => v.channel.kind === 'direct' && v.otherUserId).map(v => v.otherUserId))
+  const showColleagues = !p.loading && !p.error && (filter === 'all' || filter === 'direct')
+  const colleagues = showColleagues
+    ? p.colleagues
+      .filter(c => !withDirect.has(c.clinic_user_id) && (!q || normalizeSearch(c.display_name).includes(q)))
+      .sort((a, b) => Number(p.online.has(b.clinic_user_id)) - Number(p.online.has(a.clinic_user_id)) || a.display_name.localeCompare(b.display_name, 'pt-BR'))
+    : []
 
   return (
     <div className={`${styles.pane} ${styles.list}`}>
       <div className={styles.listHead}>
         <div className={styles.listActions}>
-          <button type="button" className={btn.primary} onClick={p.onNewDirect} disabled={p.loading || p.error}>
+          <button type="button" className={btn.primary} onClick={p.onNewChat} disabled={p.loading || p.error}>
             <Icon name="plus" size={16} />Nova conversa
           </button>
-          <button type="button" className={btn.secondary} onClick={p.onNewGroup} disabled={p.loading || p.error}>
-            <Icon name="team" size={16} />Novo grupo
-          </button>
         </div>
-        <SearchInput placeholder={inMessages ? 'Buscar nas mensagens' : 'Buscar conversa'} value={p.query} onChange={p.onQuery} />
-        <div className={styles.modeSwitch} role="group" aria-label="O que buscar">
-          <button type="button" className={`${styles.modeBtn} ${!inMessages ? styles.modeBtnOn : ''}`} aria-pressed={!inMessages} onClick={() => p.onSearchMode('channels')}>Conversas</button>
-          <button type="button" className={`${styles.modeBtn} ${inMessages ? styles.modeBtnOn : ''}`} aria-pressed={inMessages} onClick={() => p.onSearchMode('messages')}>Mensagens</button>
-        </div>
-        {!inMessages && (
-          <div className={styles.filterRow} role="group" aria-label="Filtrar conversas por tipo">
-            {CHANNEL_FILTERS.map(f => {
-              const on = p.filter === f.value
-              const n = unreadChips[f.value]
+        <SearchInput placeholder="Buscar conversa ou mensagem" value={p.query} onChange={p.onQuery} />
+        <PushPrompt />
+        {filters.length > 0 && (
+          <div className={styles.filterRow} role="group" aria-label="Filtrar conversas">
+            {filters.map(f => {
+              const on = filter === f.value
+              const n = f.value === 'all' ? 0 : unreadChips[f.value]
               return (
                 <button
                   key={f.value}
@@ -90,26 +96,6 @@ export function ChannelList(p: Props) {
         )}
       </div>
 
-      {inMessages ? (
-        <div className={styles.convs}>
-          <MessageSearchResults
-            term={p.search.term}
-            active={p.search.active}
-            waiting={p.search.waiting}
-            loading={p.search.isLoading}
-            error={p.search.isError}
-            onRetry={() => { void p.search.refetch() }}
-            results={p.search.data}
-            more={p.search.more}
-            directory={p.directory}
-            meId={p.meId}
-            channelTitle={id => channelTitles.get(id) ?? null}
-            now={p.now}
-            timezone={p.timezone}
-            onPick={p.onPickMessage}
-          />
-        </div>
-      ) : (
       <div className={styles.convs}>
         {p.error && (
           <div className={styles.listError}>
@@ -131,7 +117,7 @@ export function ChannelList(p: Props) {
           </div>
         )}
 
-        {!p.loading && !p.error && p.views.length === 0 && (
+        {!p.loading && !p.error && p.views.length === 0 && colleagues.length === 0 && (
           <EmptyState
             compact
             icon="chat"
@@ -140,8 +126,13 @@ export function ChannelList(p: Props) {
           />
         )}
 
-        {!p.loading && !p.error && p.views.length > 0 && visible.length === 0 && (
-          <EmptyState compact icon="search" title="Nenhuma conversa encontrada" description={p.filter === 'all' ? 'Tente outro nome.' : 'Tente outro nome ou outro filtro.'} />
+        {!p.loading && !p.error && p.views.length > 0 && visible.length === 0 && colleagues.length === 0 && !searchingMessages && (
+          <EmptyState
+            compact
+            icon={filter === 'unread' ? 'check' : 'search'}
+            title={filter === 'unread' ? 'Nenhuma conversa não lida' : 'Nenhuma conversa encontrada'}
+            description={filter === 'unread' ? 'Você está em dia com a equipe.' : filter === 'all' ? 'Tente outro nome.' : 'Tente outro nome ou outro filtro.'}
+          />
         )}
 
         {visible.map(v => {
@@ -187,8 +178,62 @@ export function ChannelList(p: Props) {
             </button>
           )
         })}
+
+        {colleagues.length > 0 && (
+          <>
+            <div className={styles.sectionLabel} id="team-colleagues-label">Equipe</div>
+            <div role="group" aria-labelledby="team-colleagues-label">
+              {colleagues.map(c => (
+                <button
+                  key={c.clinic_user_id}
+                  type="button"
+                  className={styles.conv}
+                  onClick={() => p.onOpenColleague(c.clinic_user_id)}
+                  disabled={!!p.openingId}
+                  aria-busy={p.openingId === c.clinic_user_id || undefined}
+                  aria-label={`Conversar com ${c.display_name}`}
+                >
+                  <ChannelAvatar kind="direct" name={c.display_name} avatar={c.avatar_data} />
+                  <span className={styles.mid}>
+                    <span className={styles.l1}>
+                      <span className={styles.nmRow}>
+                        <span className={styles.nm}>{c.display_name}</span>
+                        {p.online.has(c.clinic_user_id) && <PresenceDot />}
+                      </span>
+                    </span>
+                    <span className={styles.l2}>
+                      <span className={styles.pv}>{p.openingId === c.clinic_user_id ? 'Abrindo…' : memberRoleLabel(c)}</span>
+                    </span>
+                  </span>
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+
+        {searchingMessages && !p.loading && !p.error && (
+          <>
+            <div className={styles.sectionLabel} id="team-messages-label">Mensagens</div>
+            <MessageSearchResults
+              embedded
+              term={p.search.term}
+              active={p.search.active}
+              waiting={p.search.waiting}
+              loading={p.search.isLoading}
+              error={p.search.isError}
+              onRetry={() => { void p.search.refetch() }}
+              results={p.search.data}
+              more={p.search.more}
+              directory={p.directory}
+              meId={p.meId}
+              channelTitle={id => channelTitles.get(id) ?? null}
+              now={p.now}
+              timezone={p.timezone}
+              onPick={p.onPickMessage}
+            />
+          </>
+        )}
       </div>
-      )}
     </div>
   )
 }

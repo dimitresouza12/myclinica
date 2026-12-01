@@ -3,9 +3,10 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { Icon } from '@/components/ui/Icon'
 import { confirmDialog } from '@/components/ui/ConfirmDialog'
+import { showToast } from '@/components/ui/Toast'
 import { clockLabel } from '@/lib/whatsapp/inbox'
 import {
-  MAX_PATIENT_TOKENS, composeBody, countPatientTokens, mentionsMe, parseBody, splitPatientTokens, tokensReserve,
+  MAX_PATIENT_TOKENS, composeBody, countPatientTokens, mentionsMe, parseBody, plainText, splitPatientTokens, tokensReserve,
   type BodySegment, type MentionIndex,
 } from '@/lib/teamChat/richText'
 import type { TeamMessageView } from '@/lib/teamChat/types'
@@ -67,7 +68,17 @@ interface Props {
   onRetry: (m: TeamMessageView) => void
   onDiscard: (channelId: string, messageId: string) => void
   onJump: (messageId: string) => void
+  /** situação da mensagem ("Lida", "Lida por 2 de 3"...), só na minha última mensagem */
+  receipt: string | null
+  /** mostra o botão "Ciente" (a última mensagem da conversa, quando é de outra pessoa) */
+  quickAck: boolean
+  onAck: (m: TeamMessageView) => void
 }
+
+/** Segurar o dedo por este tempo abre o menu da mensagem; arrastar para a direita por esta distância responde a ela. */
+const LONG_PRESS_MS = 450
+const SWIPE_REPLY_PX = 64
+const SWIPE_MAX_PX = 72
 
 /** Só renderiza de novo se algo que a bolha usa mudou (as funções do pai são estáveis; `quote` é um objeto novo a cada render do pai). */
 function samePropsBubble(a: Props, b: Props): boolean {
@@ -100,7 +111,11 @@ function MessageBubbleBase(p: Props) {
   const canModify = p.canModify && !deleted && !m.sendState
   // mensagem com foto/áudio: dá para responder e apagar (o banco expira o arquivo), mas não editar
   const canEdit = canModify && !m.has_attachment
-  const hasMenu = canReply || canModify
+  // copiar: no celular o texto da bolha não se seleciona (segurar abre o menu), então o menu oferece "Copiar"
+  const copyText = deleted ? '' : plainText(m.body).trim()
+  const canCopy = !!copyText && !m.sendState
+  const canAck = canReply && !p.mine
+  const hasMenu = canReply || canModify || canCopy
   const segments = useMemo(() => parseBody(m.body, p.mentionIndex), [m.body, p.mentionIndex])
   // destaca a bolha de quem me mencionou (mensagem minha não conta)
   const mentioned = !p.mine && !deleted && mentionsMe(segments)
@@ -118,20 +133,84 @@ function MessageBubbleBase(p: Props) {
     }
   }, [menu])
 
-  function toggleMenu() {
-    if (!menu) {
-      const el = ref.current
-      const wrap = el?.closest('[data-team-msgs]')
-      if (el && wrap) {
-        const b = el.getBoundingClientRect()
-        const w = wrap.getBoundingClientRect()
-        const need = ((canReply ? 1 : 0) + (canEdit ? 1 : 0) + (canModify ? 1 : 0)) * 44 + 8
-        const below = w.bottom - (b.top + 34)
-        const above = b.bottom - 34 - w.top
-        setMenuUp(below < need && above > below)
-      }
+  function openMenu() {
+    const el = ref.current
+    const wrap = el?.closest('[data-team-msgs]')
+    if (el && wrap) {
+      const b = el.getBoundingClientRect()
+      const w = wrap.getBoundingClientRect()
+      const need = ((canReply ? 1 : 0) + (canAck ? 1 : 0) + (canCopy ? 1 : 0) + (canEdit ? 1 : 0) + (canModify ? 1 : 0)) * 44 + 8
+      const below = w.bottom - (b.top + 34)
+      const above = b.bottom - 34 - w.top
+      setMenuUp(below < need && above > below)
     }
-    setMenu(o => !o)
+    setMenu(true)
+  }
+
+  function toggleMenu() {
+    if (menu) setMenu(false); else openMenu()
+  }
+
+  async function copy() {
+    setMenu(false)
+    try {
+      await navigator.clipboard.writeText(copyText)
+      showToast('ok', 'Mensagem copiada.')
+    } catch {
+      showToast('error', 'Não foi possível copiar a mensagem.')
+    }
+  }
+
+  // toque no celular: segurar abre o menu; arrastar para a direita responde (o rastro é gravado direto no estilo, sem render)
+  const touch = useRef<{ x: number; y: number; timer: ReturnType<typeof setTimeout> | null; swiping: boolean } | null>(null)
+  const sawTouch = useRef(false)
+
+  function endTouch(animate: boolean) {
+    const t = touch.current
+    if (!t) return
+    if (t.timer) clearTimeout(t.timer)
+    touch.current = null
+    const el = ref.current
+    if (el && t.swiping) {
+      if (animate) el.style.transition = 'transform 0.15s ease'
+      el.style.transform = ''
+      if (animate) setTimeout(() => { el.style.transition = '' }, 170)
+    }
+  }
+
+  function onPointerDown(e: React.PointerEvent) {
+    sawTouch.current = e.pointerType === 'touch'
+    if (e.pointerType !== 'touch' || editing || m.sendState) return
+    // links, botões e o player de áudio têm o próprio toque
+    if ((e.target as HTMLElement).closest('a, button, textarea, input, audio, video')) return
+    endTouch(false)
+    touch.current = {
+      x: e.clientX, y: e.clientY, swiping: false,
+      timer: hasMenu ? setTimeout(() => {
+        if (touch.current) touch.current.timer = null
+        navigator.vibrate?.(12)
+        openMenu()
+      }, LONG_PRESS_MS) : null,
+    }
+  }
+
+  function onPointerMove(e: React.PointerEvent) {
+    const t = touch.current
+    if (!t || e.pointerType !== 'touch') return
+    const dx = e.clientX - t.x
+    const dy = e.clientY - t.y
+    if (t.timer && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) { clearTimeout(t.timer); t.timer = null }
+    if (!canReply) return
+    if (!t.swiping && dx > 10 && Math.abs(dx) > Math.abs(dy) * 1.5) t.swiping = true
+    if (t.swiping && ref.current) ref.current.style.transform = `translateX(${Math.max(0, Math.min(dx, SWIPE_MAX_PX))}px)`
+  }
+
+  function onPointerUp(e: React.PointerEvent) {
+    const t = touch.current
+    if (!t) return
+    const reply = t.swiping && canReply && e.clientX - t.x >= SWIPE_REPLY_PX
+    endTouch(true)
+    if (reply) { navigator.vibrate?.(8); p.onReply(m) }
   }
 
   function startEdit() {
@@ -174,6 +253,11 @@ function MessageBubbleBase(p: Props) {
     <div
       ref={ref}
       id={`tm-${m.id}`}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={() => endTouch(true)}
+      onContextMenu={e => { if (sawTouch.current) e.preventDefault() }}
       className={`${styles.b} ${p.mine ? styles.out : styles.in} ${p.runStart ? styles.runStart : ''} ${failed ? styles.outFailed : ''} ${p.flash ? styles.flash : ''} ${mentioned ? styles.mentioned : ''}`}
     >
       {p.authorLabel && <span className={styles.by}><UserAvatar name={p.authorLabel} avatar={p.authorAvatar} size={20} /><span className={styles.byName}>{p.authorLabel}</span></span>}
@@ -241,7 +325,13 @@ function MessageBubbleBase(p: Props) {
         {sending ? <span className={styles.sendNote}>Enviando…</span> : failed ? <span className={styles.sendNote}>Não enviada</span> : (
           <>{m.edited_at && !deleted ? 'editada · ' : ''}{clockLabel(new Date(m.created_at), p.timezone)}</>
         )}
+        {p.receipt && !deleted && !sending && !failed && <span className={styles.receipt}>· {p.receipt}</span>}
       </span>
+      {p.quickAck && !editing && (
+        <span className={styles.ackRow}>
+          <button type="button" className={styles.ackBtn} onClick={() => p.onAck(m)}>Ciente</button>
+        </span>
+      )}
       {hasMenu && !editing && (
         <>
           <button type="button" className={styles.menuBtn} aria-label="Mais opções da mensagem" aria-haspopup="menu" aria-expanded={menu} onClick={toggleMenu}>
@@ -250,6 +340,8 @@ function MessageBubbleBase(p: Props) {
           {menu && (
             <div className={`${styles.menu} ${menuUp ? styles.menuUp : ''}`} role="menu">
               {canReply && <button type="button" role="menuitem" onClick={() => { setMenu(false); p.onReply(m) }}>Responder</button>}
+              {canAck && <button type="button" role="menuitem" onClick={() => { setMenu(false); p.onAck(m) }}>Ciente</button>}
+              {canCopy && <button type="button" role="menuitem" onClick={() => void copy()}>Copiar</button>}
               {canEdit && <button type="button" role="menuitem" onClick={() => { setMenu(false); startEdit() }}>Editar</button>}
               {canModify && <button type="button" role="menuitem" className={styles.danger} onClick={() => void remove()}>Apagar</button>}
             </div>

@@ -9,6 +9,10 @@
  * respostas com Cache-Control no-store/private.
  *
  * Navegação: rede primeiro; só se a rede falhar mostra /offline.
+ *
+ * Aviso (Web Push) do Chat da equipe: o servidor manda {title, body, channelId, tag}. O aviso só aparece se nenhuma
+ * janela do sistema estiver à vista (com a tela aberta, o próprio chat já avisa). Tocar nele abre/foca o sistema na
+ * conversa. O texto vem pronto do servidor (mensagem que cita paciente não leva o texto).
  */
 
 // Mude esta constante para invalidar todo o cache antigo.
@@ -57,6 +61,45 @@ self.addEventListener('fetch', (event) => {
   if (isStaticAsset(url)) {
     event.respondWith(staleWhileRevalidate(event, request))
   }
+})
+
+self.addEventListener('push', (event) => {
+  let data = null
+  try { data = event.data ? event.data.json() : null } catch (err) { data = null }
+  if (!data || typeof data.title !== 'string') return
+  const channelId = typeof data.channelId === 'string' ? data.channelId : ''
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
+      if (wins.some((w) => w.visibilityState === 'visible')) return undefined
+      return self.registration.showNotification(data.title, {
+        body: typeof data.body === 'string' ? data.body : '',
+        tag: typeof data.tag === 'string' ? data.tag : 'team-chat',
+        renotify: true,
+        icon: '/icons/icon-192.png',
+        badge: '/icons/icon-192.png',
+        data: { channelId },
+      })
+    })
+  )
+})
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  const channelId = event.notification.data && typeof event.notification.data.channelId === 'string'
+    ? event.notification.data.channelId
+    : ''
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
+      const win = wins.find((w) => new URL(w.url).origin === self.location.origin)
+      if (win) {
+        // sistema já aberto (em outra aba ou minimizado): foca e pede para abrir a conversa
+        return win.focus().then(() => win.postMessage({ type: 'team-chat-open', channelId }))
+      }
+      return self.clients.openWindow(channelId ? `/chat-equipe?canal=${encodeURIComponent(channelId)}` : '/chat-equipe')
+    })
+  )
 })
 
 function isStaticAsset(url) {

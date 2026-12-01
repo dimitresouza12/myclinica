@@ -4,13 +4,16 @@
 // Realtime: a assinatura de team_messages fica numa única montagem, a da barra lateral (useTeamChatRealtime),
 // porque ela está em todas as telas e é ela que alimenta o contador. A tela do chat não assina de novo: lê o
 // que a assinatura grava no cache do React Query.
+import { notifyTeamPush } from '@/lib/teamChat/pushClient'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQueries, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { create } from 'zustand'
 import type { RealtimeChannel } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import { useAuthStore } from '@/store/auth'
+import { showToast } from '@/components/ui/Toast'
 import { teamChatErrorMessage } from '@/lib/teamChat/errors'
+import { notificationText, playChime } from '@/lib/teamChat/notify'
 import { escapeLike, patientSearchTerms, visibleTextHas } from '@/lib/teamChat/richText'
 import { ATTACHMENT_TTL_DAYS, TEAM_BUCKET, baseMime, buildStoragePath } from '@/lib/teamChat/attachments'
 import type {
@@ -24,7 +27,8 @@ export const TEAM_PAGE_SIZE = 50
 const MSG_COLS = 'id, channel_id, clinic_id, sender_clinic_user_id, body, has_attachment, reply_to_id, created_at, edited_at, deleted_at'
 const CHANNEL_COLS = 'id, clinic_id, kind, specialty_type, name, direct_key, created_by, archived_at, created_at'
 const MEMBER_COLS = 'channel_id, clinic_user_id, last_read_at, muted'
-const ATT_COLS = 'id, message_id, channel_id, clinic_id, kind, storage_path, mime, size_bytes, width, height, duration_ms, expires_at, expired_at, created_at'
+// '*': traz também file_name (PDF) quando a coluna existe, e continua funcionando em banco que ainda não a tem
+const ATT_COLS = '*'
 /** Ids por consulta de anexos: o filtro `in` vai na URL, então lotes pequenos. */
 const ATT_BATCH = 50
 
@@ -57,18 +61,23 @@ const ts = (iso: string) => Date.parse(iso)
 interface TeamChatUi {
   activeChannelId: string | null
   setActive: (id: string | null) => void
+  /** conversa que o aviso de mensagem nova pediu para abrir (a tela do chat lê e limpa) */
+  openRequest: string | null
+  requestOpen: (id: string | null) => void
 }
 
 export const useTeamChatUi = create<TeamChatUi>(set => ({
   activeChannelId: null,
   setActive: id => set({ activeChannelId: id }),
+  openRequest: null,
+  requestOpen: id => set({ openRequest: id }),
 }))
 
 
 // ── consultas ───────────────────────────────────────────────────────────────
 
 /**
- * A clínica tem o chat habilitado (3 ou mais profissionais)? Vale 5 minutos. Erro conta como "não", mas a consulta
+ * A clínica tem o chat habilitado (hoje vale para toda clínica, em qualquer plano)? Vale 5 minutos. Erro conta como "não", mas a consulta
  * tenta de novo (2 vezes com espera crescente) e, enquanto estiver em erro, refaz a cada 30 s até dar certo.
  */
 export function useTeamChatEnabled(clinicId: string | undefined, enabled = true) {
@@ -177,6 +186,8 @@ export function useTeamChannelMembers(clinicId: string | undefined, channelIds: 
     },
     enabled: !!clinicId && enabled && ids.length > 0,
     staleTime: 60_000,
+    // o "Lida por..." das minhas mensagens vem do last_read_at dos outros: a tabela não está no Realtime, então confere a cada 20 s
+    refetchInterval: 20_000,
     placeholderData: prev => prev,
     retry: 1,
   })
@@ -551,6 +562,26 @@ const RECHECK_MS = 60_000
 const pendingAttachmentSends = new Map<string, number>()
 const pendingKey = (scope: string, channelId: string) => `${scope}:${channelId}`
 
+/**
+ * Aviso de mensagem nova: um aviso clicável na tela (leva para a conversa) e um som curto. Só para conversa de que
+ * participo e não silenciei. O contador no menu e no título da aba vem do total de não lidas, não daqui.
+ */
+function announce(scope: string, qc: QueryClient, row: TeamMessage) {
+  const mineRow = qc.getQueryData<TeamChannelMember[]>(KEYS.mine(scope))?.find(m => m.channel_id === row.channel_id)
+  if (!mineRow || mineRow.muted) return
+  const channel = qc.getQueryData<TeamChannel[]>(KEYS.channels(scope))?.find(c => c.id === row.channel_id)
+  if (!channel || channel.archived_at) return
+  const sender = qc.getQueryData<TeamDirectoryEntry[]>(KEYS.directory(scope))?.find(d => d.clinic_user_id === row.sender_clinic_user_id)
+  showToast('ok', notificationText({
+    kind: channel.kind, channelName: channel.name, senderName: sender?.display_name ?? null, body: row.body, hasAttachment: row.has_attachment,
+  }), {
+    href: '/chat-equipe',
+    actionLabel: 'Abrir',
+    onAction: () => useTeamChatUi.getState().requestOpen(row.channel_id),
+  })
+  playChime()
+}
+
 function handleRealtime(qc: QueryClient, scope: string, eventType: string, row: TeamMessage | undefined) {
   if (!row?.id || !row.channel_id) return
   const insert = eventType === 'INSERT'
@@ -579,16 +610,20 @@ function handleRealtime(qc: QueryClient, scope: string, eventType: string, row: 
     const last = recheckedAt.get(key)
     if (last !== undefined && Date.now() - last < RECHECK_MS) return
     recheckedAt.set(key, Date.now())
-    qc.invalidateQueries({ queryKey: KEYS.channels(scope) })
-    qc.invalidateQueries({ queryKey: KEYS.mine(scope) })
-    qc.invalidateQueries({ queryKey: KEYS.membersAll(scope) })
-    qc.invalidateQueries({ queryKey: KEYS.unread(scope) })
+    // conversa nova comigo (a primeira mensagem de um colega): o aviso sai quando a lista de conversas chegar
+    void Promise.all([
+      qc.invalidateQueries({ queryKey: KEYS.channels(scope) }),
+      qc.invalidateQueries({ queryKey: KEYS.mine(scope) }),
+      qc.invalidateQueries({ queryKey: KEYS.membersAll(scope) }),
+      qc.invalidateQueries({ queryKey: KEYS.unread(scope) }),
+    ]).then(() => announce(scope, qc, row))
     return
   }
 
   const watching = useTeamChatUi.getState().activeChannelId === row.channel_id && document.visibilityState === 'visible'
-  if (watching) void markChannelRead(qc, scope, row.channel_id)
-  else qc.invalidateQueries({ queryKey: KEYS.unread(scope) })
+  if (watching) { void markChannelRead(qc, scope, row.channel_id); return }
+  qc.invalidateQueries({ queryKey: KEYS.unread(scope) })
+  announce(scope, qc, row)
 }
 
 /** Refaz o que o Realtime pode ter perdido (aba que voltou, rede que voltou, canal que reconectou). */
@@ -740,7 +775,7 @@ const JUMP_MAX_PAGES = 10
 
 // ── ações ───────────────────────────────────────────────────────────────────
 
-/** Foto ou áudio já comprimido, pronto para subir. */
+/** Foto, áudio ou PDF já preparado, pronto para subir. */
 export interface TeamAttachmentInput {
   kind: TeamAttachmentKind
   blob: Blob
@@ -749,6 +784,8 @@ export interface TeamAttachmentInput {
   width?: number | null
   height?: number | null
   durationMs?: number | null
+  /** nome do arquivo (só PDF) */
+  fileName?: string | null
   /** legenda opcional (vai em body) */
   caption: string
 }
@@ -830,6 +867,7 @@ export function useTeamChatActions(clinicId: string | undefined, meId: string | 
     const row = data as TeamMessage
     patchMessages(qc, scope, channelId, list => list.map(m => (m.id === id ? { ...row } : m)))
     updateLast(qc, scope, row, true)
+    notifyTeamPush(row.id)
   }, [qc, scope, clinicId, meId])
 
   /** Sobe o arquivo (se ainda não subiu), chama a RPC e troca a bolha local pela mensagem definitiva. Falha: bolha "não enviada". */
@@ -861,6 +899,8 @@ export function useTeamChatActions(clinicId: string | undefined, meId: string | 
         p_duration_ms: input.durationMs != null ? Math.round(input.durationMs) : null,
         p_body: input.caption,
         p_reply_to: pending.replyToId,
+        // só o PDF leva o nome: foto e áudio continuam chamando a mesma função de antes (vale também em banco sem a migração do PDF)
+        ...(input.kind === 'file' ? { p_file_name: input.fileName ?? null } : {}),
       })
       if (error || typeof data !== 'string') { fail(teamChatErrorMessage(error, 'Não foi possível enviar o arquivo. Tente de novo.')); return }
 
@@ -876,7 +916,7 @@ export function useTeamChatActions(clinicId: string | undefined, meId: string | 
       }
       const att: TeamAttachment = (attRes.data as TeamAttachment | null) ?? {
         id: data, message_id: data, channel_id: channelId, clinic_id: clinicId, kind: input.kind, storage_path: path, mime: baseMime(input.mime),
-        size_bytes: input.blob.size, width: input.width ?? null, height: input.height ?? null, duration_ms: input.durationMs ?? null,
+        size_bytes: input.blob.size, width: input.width ?? null, height: input.height ?? null, duration_ms: input.durationMs ?? null, file_name: input.fileName ?? null,
         expires_at: new Date(Date.now() + ATTACHMENT_TTL_DAYS * 86_400_000).toISOString(), expired_at: null, created_at: nowIso,
       }
       patchMessages(qc, scope, channelId, list => {
@@ -891,6 +931,7 @@ export function useTeamChatActions(clinicId: string | undefined, meId: string | 
         return [...before, done, ...after]
       })
       updateLast(qc, scope, row, true, input.kind)
+      notifyTeamPush(row.id)
       pendingUploads.delete(localId)
     } catch (e) {
       fail(teamChatErrorMessage(e, 'Não foi possível enviar o arquivo. Tente de novo.'))
@@ -910,7 +951,7 @@ export function useTeamChatActions(clinicId: string | undefined, meId: string | 
       created_at: new Date().toISOString(), edited_at: null, deleted_at: null, sendState: 'sending', attachment: null,
       localAttachment: {
         kind: input.kind, blob: input.blob,
-        width: input.width ?? null, height: input.height ?? null, duration_ms: input.durationMs ?? null,
+        width: input.width ?? null, height: input.height ?? null, duration_ms: input.durationMs ?? null, file_name: input.fileName ?? null,
       },
     }
     patchMessages(qc, scope, channelId, list => [...list, local])

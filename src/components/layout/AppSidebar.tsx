@@ -11,13 +11,15 @@ import { Logotype } from '@/components/login/Logotype'
 import { hasWhatsAppAI } from '@/lib/planGates'
 import { useWhatsAppState } from '@/hooks/useClinicData'
 import { useUnreadTotal, useWhatsAppRealtime } from '@/hooks/useWhatsAppInbox'
-import { useTeamChatEnabled, useTeamChatRealtime, useTeamPresence, useTeamUnreadTotal } from '@/hooks/useTeamChat'
+import { useTeamChannels, useTeamChatEnabled, useTeamChatRealtime, useTeamPresence, useTeamUnreadTotal } from '@/hooks/useTeamChat'
 import { userRoleLabel, userInitials } from '@/lib/roleLabel'
 import { CLINIC_TYPE_LABELS } from '@/lib/specialtyConfig'
 import { logout } from '@/lib/logout'
 import { useDemoPicker } from '@/store/demoPicker'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useSidebarRail } from '@/hooks/useSidebarRail'
+import { useTitleBadge } from '@/hooks/useTitleBadge'
+import { useTeamPushOpen } from '@/hooks/useTeamPush'
 
 interface NavItem { path: string; label: string; icon: IconName; plusOnly?: boolean; module?: string; /** Chat da equipe: sem módulo de permissão; aparece só se a clínica tiver o chat habilitado */ teamChat?: boolean }
 
@@ -71,7 +73,7 @@ export function AppSidebar({ clinic, user, mobileOpen = false, onMobileClose }: 
   const { data: waState } = useWhatsAppState(clinic.id)
   useWhatsAppRealtime(clinic.id, !!waState)
   const { data: unreadTotal = 0 } = useUnreadTotal(clinic.id, !!waState)
-  // Chat da equipe: aparece só se a clínica tiver 3+ profissionais (checado no banco, vale 5 min).
+  // Chat da equipe: aparece se a clínica tiver o chat habilitado (hoje, toda clínica; checado no banco, vale 5 min).
   // A assinatura em tempo real mora aqui (a barra está em todas as telas) e alimenta o contador e a tela do chat.
   const { data: teamChatEnabled } = useTeamChatEnabled(clinic.id)
   const teamChatOn = teamChatEnabled === true
@@ -79,6 +81,12 @@ export function AppSidebar({ clinic, user, mobileOpen = false, onMobileClose }: 
   // presença (quem está online): outro canal, montado uma vez aqui, lido pela tela do chat
   useTeamPresence(clinic.id, teamChatOn)
   const teamUnread = useTeamUnreadTotal(clinic.id, teamChatOn)
+  // lista de conversas já carregada: o aviso de mensagem nova precisa do nome do canal mesmo fora da tela do chat
+  useTeamChannels(clinic.id, teamChatOn)
+  // mensagem não lida aparece também no título da aba: "(2) My Clinica"
+  useTitleBadge(teamChatOn ? teamUnread : 0)
+  // tocar no aviso (sistema fechado) abre a conversa
+  useTeamPushOpen(teamChatOn)
   const roleLabel = userRoleLabel(user, clinic)
 
   // Desktop com mouse: trilho estreito que se estende no hover/foco. Celular, toque e tablet seguem como antes

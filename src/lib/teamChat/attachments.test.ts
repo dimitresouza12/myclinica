@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  attachmentPreview, audioLimitLabel, baseMime, buildStoragePath, daysUntilExpiry, expiryNote, extForMime, isAllowedMime, isAttachmentExpired, maxAudioMsForMime, thumbBox,
+  MAX_FILE_NAME, attachmentPreview, audioLimitLabel, baseMime, buildStoragePath, cleanFileName, daysUntilExpiry, expiryNote, extForMime, hasPdfSignature, isAllowedMime, isAttachmentExpired, looksLikePdf, maxAudioMsForMime, thumbBox,
 } from './attachments'
 
 const now = new Date('2026-12-01T12:00:00Z')
@@ -78,5 +78,32 @@ describe('limite de gravação por formato', () => {
     expect(audioLimitLabel(300_000)).toBe('5 minutos')
     expect(audioLimitLabel(90_000)).toBe('1 minuto e 30 segundos')
     expect(audioLimitLabel(60_000)).toBe('1 minuto')
+  })
+})
+
+describe('PDF', () => {
+  it('reconhece PDF pelo tipo ou pela extensão quando o tipo vem vazio', () => {
+    expect(looksLikePdf({ name: 'a.pdf', type: 'application/pdf' })).toBe(true)
+    expect(looksLikePdf({ name: 'Exame.PDF', type: '' })).toBe(true)
+    expect(looksLikePdf({ name: 'foto.jpg', type: 'image/jpeg' })).toBe(false)
+    expect(looksLikePdf({ name: 'x.pdf', type: 'text/plain' })).toBe(false)
+  })
+  it('confere a assinatura %PDF-', () => {
+    expect(hasPdfSignature(new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]))).toBe(true)
+    expect(hasPdfSignature(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x00]))).toBe(false)
+    expect(hasPdfSignature(new Uint8Array([0x25, 0x50]))).toBe(false)
+  })
+  it('monta o caminho e a prévia do PDF', () => {
+    expect(buildStoragePath('c', 'ch', 'u', 'application/pdf')).toBe('c/ch/u.pdf')
+    expect(isAllowedMime('application/pdf')).toBe(true)
+    expect(attachmentPreview('file')).toBe('PDF')
+  })
+  it('limpa o nome do arquivo', () => {
+    expect(cleanFileName('C:\\fakepath\\Exame de sangue.pdf')).toBe('Exame de sangue.pdf')
+    expect(cleanFileName('  a\u0000b   c.pdf ')).toBe('ab c.pdf')
+    expect(cleanFileName('')).toBe('documento.pdf')
+    const long = cleanFileName(`${'x'.repeat(300)}.pdf`)
+    expect(long.length).toBeLessThanOrEqual(MAX_FILE_NAME)
+    expect(long.endsWith('.pdf')).toBe(true)
   })
 })

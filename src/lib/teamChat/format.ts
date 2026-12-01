@@ -117,35 +117,51 @@ export function buildChannelViews(args: {
   return out
 }
 
-/** Filtro por tipo da lista de conversas. "Áreas" inclui o canal Geral. */
-export type ChannelFilter = 'all' | 'direct' | 'group' | 'area'
+/** Filtro da lista de conversas: tudo, só com não lidas, ou por tipo. "Áreas" não inclui o canal Geral (que fica fixo no topo). */
+export type ChannelFilter = 'all' | 'unread' | 'direct' | 'group' | 'area'
 
-export const CHANNEL_FILTERS: { value: ChannelFilter; label: string }[] = [
-  { value: 'all', label: 'Todas' },
-  { value: 'direct', label: 'Diretas' },
-  { value: 'group', label: 'Grupos' },
-  { value: 'area', label: 'Áreas' },
-]
+/** Abaixo disso a lista cabe na tela: filtro só atrapalha (uma clínica de 3 pessoas tem 3 ou 4 conversas). */
+export const FILTERS_MIN_CHANNELS = 6
 
 /** Ordem dos tipos entre conversas sem mensagem: Geral, Áreas, Diretas, Grupos. */
 const KIND_ORDER: Record<TeamChannelKind, number> = { general: 0, area: 1, direct: 2, group: 3 }
 
-export function matchesChannelFilter(kind: TeamChannelKind, filter: ChannelFilter): boolean {
+/**
+ * Botões de filtro que valem a pena mostrar: nenhum até a lista ter {@link FILTERS_MIN_CHANNELS} conversas; depois
+ * "Todas" e "Não lidas", mais só os tipos que existem ("Áreas" só se houver áreas).
+ */
+export function availableFilters(views: ChannelView[]): { value: ChannelFilter; label: string }[] {
+  if (views.length < FILTERS_MIN_CHANNELS) return []
+  const has = (kind: TeamChannelKind) => views.some(v => v.channel.kind === kind)
+  const out: { value: ChannelFilter; label: string }[] = [
+    { value: 'all', label: 'Todas' },
+    { value: 'unread', label: 'Não lidas' },
+  ]
+  if (has('direct')) out.push({ value: 'direct', label: 'Diretas' })
+  if (has('group')) out.push({ value: 'group', label: 'Grupos' })
+  if (has('area')) out.push({ value: 'area', label: 'Áreas' })
+  return out
+}
+
+export function matchesChannelFilter(view: ChannelView, filter: ChannelFilter): boolean {
   if (filter === 'all') return true
-  if (filter === 'area') return kind === 'area' || kind === 'general'
-  return kind === filter
+  if (filter === 'unread') return view.unread > 0 && !view.muted
+  return view.channel.kind === filter
 }
 
 /**
- * Lista única estilo WhatsApp: aplica o filtro de tipo e a busca por nome (`query` já normalizada com normalizeSearch)
- * e ordena pela mensagem mais recente, de todos os tipos juntos. Conversas sem mensagem vão para o fim, por tipo
- * (Geral, Áreas, Diretas, Grupos) e depois por nome.
+ * Lista única estilo WhatsApp: aplica o filtro e a busca por nome (`query` já normalizada com normalizeSearch) e ordena
+ * pela mensagem mais recente, de todos os tipos juntos. O canal Geral fica sempre no topo. Conversas sem mensagem vão
+ * para o fim, por tipo (Áreas, Diretas, Grupos) e depois por nome.
  */
 export function arrangeChannelViews(views: ChannelView[], filter: ChannelFilter, query = ''): ChannelView[] {
   const time = (v: ChannelView) => (v.last ? Date.parse(v.last.created_at) : NaN)
   return views
-    .filter(v => matchesChannelFilter(v.channel.kind, filter) && (!query || normalizeSearch(v.title).includes(query)))
+    .filter(v => matchesChannelFilter(v, filter) && (!query || normalizeSearch(v.title).includes(query)))
     .sort((a, b) => {
+      const ga = a.channel.kind === 'general'
+      const gb = b.channel.kind === 'general'
+      if (ga !== gb) return ga ? -1 : 1
       const ta = time(a)
       const tb = time(b)
       const hasA = !Number.isNaN(ta)
@@ -159,14 +175,29 @@ export function arrangeChannelViews(views: ChannelView[], filter: ChannelFilter,
 
 /** Não lidas por chip do filtro (só conversas não silenciadas). */
 export function unreadByFilter(views: ChannelView[]): Record<ChannelFilter, number> {
-  const out: Record<ChannelFilter, number> = { all: 0, direct: 0, group: 0, area: 0 }
+  const out: Record<ChannelFilter, number> = { all: 0, unread: 0, direct: 0, group: 0, area: 0 }
   for (const v of views) {
     if (v.muted || v.unread <= 0) continue
     out.all += v.unread
-    const key: ChannelFilter = v.channel.kind === 'general' ? 'area' : v.channel.kind
-    out[key] += v.unread
+    out.unread += v.unread
+    if (v.channel.kind !== 'general') out[v.channel.kind] += v.unread
   }
   return out
+}
+
+/**
+ * Situação de uma mensagem minha: "Lida"/"Enviada" na conversa direta; "Lida por X de Y", "Lida por todos" ou "Enviada" nas
+ * demais. Lida = o outro login abriu a conversa depois do envio (last_read_at). Sem outros participantes, não há o que mostrar.
+ */
+export function readReceiptLabel(args: { kind: TeamChannelKind; sentAt: string; members: TeamChannelMember[]; meId: string | null }): string | null {
+  const others = args.members.filter(m => m.clinic_user_id !== args.meId)
+  if (others.length === 0) return null
+  const sent = Date.parse(args.sentAt)
+  const read = others.filter(m => Date.parse(m.last_read_at) >= sent).length
+  if (args.kind === 'direct') return read > 0 ? 'Lida' : 'Enviada'
+  if (read === 0) return 'Enviada'
+  if (read === others.length) return 'Lida por todos'
+  return `Lida por ${read} de ${others.length}`
 }
 
 /** Resumo de uma linha para a lista: "Você: texto", "Nome: texto" (em canais com mais gente) ou "Mensagem apagada". */

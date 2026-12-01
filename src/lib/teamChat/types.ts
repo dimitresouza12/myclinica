@@ -41,7 +41,7 @@ export interface TeamMessage {
 /** Estado local de uma mensagem enviada por mim: ainda indo ou que falhou (some quando o servidor confirma). */
 export type TeamSendState = 'sending' | 'failed'
 
-export type TeamAttachmentKind = 'image' | 'audio'
+export type TeamAttachmentKind = 'image' | 'audio' | 'file'
 
 /** Linha de team_message_attachments. O arquivo vive no bucket privado `team-chat` por 15 dias. */
 export interface TeamAttachment {
@@ -56,6 +56,8 @@ export interface TeamAttachment {
   width: number | null
   height: number | null
   duration_ms: number | null
+  /** nome original (kind 'file'); ausente em foto e áudio e enquanto a coluna não existir */
+  file_name?: string | null
   expires_at: string
   expired_at: string | null
   created_at: string
@@ -69,6 +71,7 @@ export interface TeamLocalAttachment {
   width: number | null
   height: number | null
   duration_ms: number | null
+  file_name?: string | null
 }
 
 export interface TeamMessageView extends TeamMessage {

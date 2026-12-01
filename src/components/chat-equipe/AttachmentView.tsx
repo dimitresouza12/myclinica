@@ -3,6 +3,7 @@ import { useRef, useState, type RefObject } from 'react'
 import { Icon } from '@/components/ui/Icon'
 import { Spinner } from '@/components/ui/Spinner'
 import { VoicePlayer } from '@/components/mensagens/VoicePlayer'
+import { formatBytes } from '@/lib/whatsapp/media'
 import { expiryNote, isAttachmentExpired, thumbBox } from '@/lib/teamChat/attachments'
 import type { TeamAttachment, TeamLocalAttachment, TeamMessageView } from '@/lib/teamChat/types'
 import { Lightbox } from './Lightbox'
@@ -92,6 +93,65 @@ function RemoteAudio({ att, mine, boxRef, inView }: { att: TeamAttachment; mine:
   )
 }
 
+/** Cartão do PDF: ícone, nome e tamanho. Remoto: toque abre em outra aba (link novo se o da tela já passou de 240 s). */
+function FileCard({ name, size, url, getFresh, loading, error, onRetry }: {
+  name: string; size: number; url: string | null
+  getFresh?: (force?: boolean) => Promise<string | null>
+  loading?: boolean; error?: boolean; onRetry?: () => void
+}) {
+  const [opening, setOpening] = useState(false)
+  async function open(e: React.MouseEvent<HTMLAnchorElement>) {
+    if (!getFresh) return
+    e.preventDefault()
+    if (opening) return
+    setOpening(true)
+    try {
+      const u = (await getFresh()) ?? url
+      if (u) window.open(u, '_blank', 'noopener,noreferrer')
+    } finally { setOpening(false) }
+  }
+  const body = (
+    <>
+      <span className={styles.pdfIcon} aria-hidden="true"><Icon name="file" size={22} /></span>
+      <span className={styles.pdfMeta}>
+        <b className={styles.pdfName}>{name}</b>
+        <span>PDF · {formatBytes(size)}</span>
+      </span>
+      <span className={styles.pdfAction}>
+        {loading || opening ? <Spinner size={16} decorative /> : <><Icon name="download" size={16} aria-hidden="true" />Abrir</>}
+      </span>
+    </>
+  )
+  if (error) {
+    return (
+      <div className={styles.attAudioErr}>
+        <span>Não foi possível carregar o PDF.</span>
+        <button type="button" className={styles.smallBtn} onClick={onRetry}>Tentar de novo</button>
+      </div>
+    )
+  }
+  if (!url) return <div className={styles.pdfCard} role="status" aria-label={`Carregando o PDF ${name}`}>{body}</div>
+  return (
+    <a className={styles.pdfCard} href={url} target="_blank" rel="noopener noreferrer" onClick={e => void open(e)} aria-label={`Abrir o PDF ${name}`}>
+      {body}
+    </a>
+  )
+}
+
+function RemoteFile({ att, boxRef, inView }: { att: TeamAttachment; boxRef: RefObject<HTMLDivElement | null>; inView: boolean }) {
+  const { state, retry, getFresh } = useSignedUrl(att.storage_path, inView)
+  if (state.status === 'gone') return <div ref={boxRef}><ExpiredBlock /></div>
+  return (
+    <div ref={boxRef}>
+      <FileCard
+        name={att.file_name || 'documento.pdf'} size={att.size_bytes}
+        url={state.status === 'ready' ? state.url : null} getFresh={getFresh}
+        loading={state.status === 'loading' || state.status === 'idle'} error={state.status === 'error'} onRetry={retry}
+      />
+    </div>
+  )
+}
+
 function RemoteAttachment({ att, mine }: { att: TeamAttachment; mine: boolean }) {
   const boxRef = useRef<HTMLDivElement>(null)
   // a bolha entrar na tela re-renderiza (inView muda): a expiração é reavaliada ali, antes de pedir o link assinado
@@ -101,7 +161,9 @@ function RemoteAttachment({ att, mine }: { att: TeamAttachment; mine: boolean })
   const note = expiryNote(att, now)
   return (
     <>
-      {att.kind === 'image' ? <RemoteImage att={att} boxRef={boxRef} inView={inView} /> : <RemoteAudio att={att} mine={mine} boxRef={boxRef} inView={inView} />}
+      {att.kind === 'image' ? <RemoteImage att={att} boxRef={boxRef} inView={inView} />
+        : att.kind === 'file' ? <RemoteFile att={att} boxRef={boxRef} inView={inView} />
+        : <RemoteAudio att={att} mine={mine} boxRef={boxRef} inView={inView} />}
       {note && <span className={styles.attNote}>{note}</span>}
     </>
   )
@@ -118,6 +180,18 @@ function LocalAttachment({ m, local, mine }: { m: TeamMessageView; local: TeamLo
           <span className={styles.attSending} role="status"><Spinner size={22} decorative />Enviando</span>
         )}
       </ImageBox>
+    )
+  }
+  if (local.kind === 'file') {
+    return (
+      <div className={styles.pdfCard} role="status" aria-label={m.sendState === 'sending' ? 'Enviando o PDF' : undefined}>
+        <span className={styles.pdfIcon} aria-hidden="true"><Icon name="file" size={22} /></span>
+        <span className={styles.pdfMeta}>
+          <b className={styles.pdfName}>{local.file_name || 'documento.pdf'}</b>
+          <span>PDF · {formatBytes(local.blob.size)}</span>
+        </span>
+        {m.sendState === 'sending' && <span className={styles.pdfAction}><Spinner size={16} decorative />Enviando</span>}
+      </div>
     )
   }
   return (
