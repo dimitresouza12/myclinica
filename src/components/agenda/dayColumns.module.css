@@ -140,6 +140,7 @@
 .compact .colAvatar { width: 24px; height: 24px; font-size: 0.6rem; }
 .compact .colCount { display: none; }
 .compact .appt { padding: 2px 6px; justify-content: center; border-radius: 6px; }
+.appt.apptShort { padding: 2px 8px; justify-content: center; border-radius: 6px; }
 .apptLine { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
 .apptLine .apptTime { flex-shrink: 0; }
 .apptLine .apptName { min-width: 0; font-size: 0.78rem; }

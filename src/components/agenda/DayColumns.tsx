@@ -200,16 +200,18 @@ function Column({ col, dateStr, all, rows, slots, step, dayStartMs, startMin, en
         const top = (from - startMin) * pxPerMin
         const height = Math.max((to - from) * pxPerMin - 2, compact ? 18 : 22)
         const blocked = a.status === 'bloqueado'
+        // bloco baixo (exame de 5 a 15 min): hora e nome na mesma linha, senão o nome some
+        const oneLine = compact || height < 44
         return (
           <button
             key={a.id}
             type="button"
-            className={`${styles.appt}${blocked ? ` ${styles.apptBlocked}` : ''}`}
+            className={`${styles.appt}${oneLine && !compact ? ` ${styles.apptShort}` : ''}${blocked ? ` ${styles.apptBlocked}` : ''}`}
             data-status={a.status ?? 'agendado'}
             style={{ top, height, ['--accent' as string]: col.color }}
             onClick={() => onOpenAppt(a)}
           >
-            {compact ? (
+            {oneLine ? (
               <span className={styles.apptLine}>
                 <span className={styles.apptTime}>{toLabel(startRel)}</span>
                 <strong className={styles.apptName}>{blocked ? 'Bloqueado' : (a.patients?.name ?? '-')}</strong>
@@ -220,7 +222,7 @@ function Column({ col, dateStr, all, rows, slots, step, dayStartMs, startMin, en
                 <strong className={styles.apptName}>{blocked ? 'Horário bloqueado' : (a.patients?.name ?? '-')}</strong>
               </>
             )}
-            {!compact && height >= 64 && (
+            {!oneLine && height >= 64 && (
               <span className={styles.apptSub}>
                 {blocked ? (a.notes || 'Indisponível') : `${a.procedure_name ?? 'Consulta'} · ${statusLabels[a.status ?? ''] ?? a.status}${a.arrived_at && a.status !== 'arrived' && a.status !== 'in_progress' ? ' · Chegou' : ''}${a.extra_slot_reason ? ' · Encaixe' : ''}`}
               </span>
