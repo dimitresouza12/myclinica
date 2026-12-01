@@ -58,6 +58,33 @@ describe('summarizePatients', () => {
     const s = summarizePatients([appt('a', 'agendado', at(2026, 10, 27, 8))], NOW)
     expect(s.get('a')?.nextAt).toBeNull()
   })
+
+  it('paciente de hoje aguardando ou em atendimento continua com consulta marcada, mesmo com a hora já passada', () => {
+    const s = summarizePatients([
+      appt('espera', 'arrived', at(2026, 10, 27, 8)),
+      appt('atendendo', 'in_progress', at(2026, 10, 27, 9)),
+      appt('livre', 'concluido', at(2026, 10, 1)),
+    ], NOW)
+    expect(s.get('espera')).toMatchObject({ nextAt: at(2026, 10, 27, 8), todayStage: 'waiting' })
+    expect(s.get('atendendo')).toMatchObject({ nextAt: at(2026, 10, 27, 9), todayStage: 'in_progress' })
+    expect(filterPatients([{ id: 'espera' }, { id: 'atendendo' }, { id: 'livre' }], 'agendados', s, new Map()).map(p => p.id)).toEqual(['espera', 'atendendo'])
+  })
+
+  it('aguardando de outro dia (status esquecido) não vira consulta marcada', () => {
+    const s = summarizePatients([appt('a', 'arrived', at(2026, 10, 26, 9)), appt('b', 'in_progress', at(2026, 10, 28, 9))], NOW)
+    expect(s.get('a')?.nextAt).toBeNull()
+    expect(s.get('b')?.nextAt).toBeNull()
+  })
+
+  it('a consulta de hoje em andamento vem antes da futura; sem fluxo, todayStage fica nulo', () => {
+    const s = summarizePatients([
+      appt('a', 'agendado', at(2026, 11, 3)),
+      appt('a', 'arrived', at(2026, 10, 27, 11)),
+      appt('b', 'agendado', at(2026, 10, 30)),
+    ], NOW)
+    expect(s.get('a')).toMatchObject({ nextAt: at(2026, 10, 27, 11), todayStage: 'waiting' })
+    expect(s.get('b')?.todayStage).toBeNull()
+  })
 })
 
 describe('filterPatients', () => {

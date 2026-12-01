@@ -1,6 +1,8 @@
 // Resumo por paciente para a lista de Pacientes: última e próxima consulta, procedimento principal e "sem retorno".
 // Funções puras sobre as consultas que a tela já busca, para testar sem banco.
 
+import { brasilDayOf, hojeBrasil } from '@/lib/brasilDate'
+
 /** Mesmo prazo do alerta "sem retorno" do Dashboard. */
 export const NO_RETURN_DAYS = 45
 
@@ -9,6 +11,8 @@ interface Appt { patient_id: string | null; status: string; scheduled_at: string
 export interface PatientSummary {
   lastAt: string | null
   nextAt: string | null
+  /** a "próxima consulta" é a de hoje que já está no fluxo do atendimento (paciente aguardando ou em atendimento) */
+  todayStage: 'waiting' | 'in_progress' | null
   /** procedimento mais feito nas consultas concluídas; no empate, o mais recente */
   mainProcedure: string | null
   noReturn: boolean
@@ -18,10 +22,11 @@ export function summarizePatients(appts: Appt[], now: Date): Map<string, Patient
   const out = new Map<string, PatientSummary>()
   const counts = new Map<string, Map<string, { n: number; at: string }>>()
   const nowMs = now.getTime()
+  const today = hojeBrasil(now)
 
   for (const a of appts) {
     if (!a.patient_id || a.status === 'cancelado' || a.status === 'bloqueado') continue
-    const cur = out.get(a.patient_id) ?? { lastAt: null, nextAt: null, mainProcedure: null, noReturn: false }
+    const cur = out.get(a.patient_id) ?? { lastAt: null, nextAt: null, todayStage: null, mainProcedure: null, noReturn: false }
     out.set(a.patient_id, cur)
     const when = new Date(a.scheduled_at).getTime()
 
@@ -36,7 +41,10 @@ export function summarizePatients(appts: Appt[], now: Date): Map<string, Patient
         m.set(a.procedure_name, c)
       }
     } else if ((a.status === 'agendado' || a.status === 'confirmado') && when >= nowMs) {
-      if (!cur.nextAt || a.scheduled_at < cur.nextAt) cur.nextAt = a.scheduled_at
+      if (!cur.nextAt || a.scheduled_at < cur.nextAt) { cur.nextAt = a.scheduled_at; cur.todayStage = null }
+    } else if ((a.status === 'arrived' || a.status === 'in_progress') && brasilDayOf(a.scheduled_at) === today) {
+      // paciente de hoje já na sala de espera ou em atendimento: continua com consulta marcada (a hora pode até já ter passado)
+      if (!cur.nextAt || a.scheduled_at < cur.nextAt) { cur.nextAt = a.scheduled_at; cur.todayStage = a.status === 'arrived' ? 'waiting' : 'in_progress' }
     }
   }
 

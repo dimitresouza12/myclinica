@@ -294,7 +294,7 @@ function PacientesContent() {
                       <td data-label="Procedimento" className={t.muted}>{s?.mainProcedure ?? '-'}</td>
                       <td data-label="Última consulta" className={t.muted}>{s?.lastAt ? dayShort.format(new Date(s.lastAt)) : '-'}</td>
                       <td data-label="Próxima consulta">
-                        {s?.nextAt ? nextLabel(s.nextAt) : s?.noReturn ? <StatusDot tone="warn">Sem retorno</StatusDot> : <span className={t.muted}>-</span>}
+                        {s?.todayStage ? (s.todayStage === 'in_progress' ? 'Hoje, em atendimento' : 'Hoje, aguardando') : s?.nextAt ? nextLabel(s.nextAt) : s?.noReturn ? <StatusDot tone="warn">Sem retorno</StatusDot> : <span className={t.muted}>-</span>}
                       </td>
                       <td data-label="Saldo" className={`${t.num} ${balance ? styles.balance : t.muted}`}>{balance ? formatCurrency(balance) : pkg ? '' : '-'}
                         {pkg && (

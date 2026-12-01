@@ -2,7 +2,8 @@
 import { patientSearchOr } from '@/lib/patientSearchFilter'
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import dynamic from 'next/dynamic'
-import { useSearchParams } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { patientHref } from '@/lib/prontuario/navigation'
 import { supabase } from '@/lib/supabase'
 import { useAuthStore } from '@/store/auth'
 import { formatDate, formatCurrency } from '@/lib/utils'
@@ -255,6 +256,9 @@ function ApptDetailContent({
   canDelete,
   onArrive,
   onCall,
+  onStart,
+  onOpenProntuario,
+  starting,
   onPhoneAdded,
   confirmation,
   whatsappConnected,
@@ -276,6 +280,11 @@ function ApptDetailContent({
   onArrive: (a: Appointment, arrived: boolean) => void
   /** chamar o paciente na fila (só existe quando o banco já suporta o fluxo de atendimento) */
   onCall?: (a: Appointment) => void
+  /** iniciar o atendimento e abrir o prontuário (profissional ou administrador, com o fluxo ativo e acesso ao Prontuário) */
+  onStart?: (a: Appointment) => void
+  /** abrir o prontuário do paciente (só com acesso ao Prontuário) */
+  onOpenProntuario?: (a: Appointment) => void
+  starting?: boolean
   onPhoneAdded?: (patientId: string, phone: string) => void
   confirmation?: ConfirmationInfo
   whatsappConnected?: boolean
@@ -339,11 +348,17 @@ function ApptDetailContent({
   const isToday = new Date(appt.scheduled_at).toDateString() === new Date(openedAt).toDateString()
   const canArrive = canEdit && (waiting || appt.status === 'arrived') && isToday
   const inWaitingRoom = stageOf(appt) === 'waiting'
+  // quem atende (profissional/administrador): hoje, o passo da vez é iniciar o atendimento, que abre o prontuário com o cronômetro
+  const stage = stageOf(appt)
+  const canStart = !!onStart && !!appt.patient_id && isToday && (stage === 'scheduled' || stage === 'waiting')
+  // atendimento já em andamento: o passo da vez é voltar ao prontuário
+  const canContinue = !!onOpenProntuario && !!appt.patient_id && stage === 'in_progress'
+  const startIsPrimary = canStart || canContinue
   // confirmada, hoje e ainda sem chegada: o passo da vez é receber o paciente; depois, concluir
-  const arriveIsPrimary = canArrive && !appt.arrived_at && appt.status === 'confirmado'
+  const arriveIsPrimary = !startIsPrimary && canArrive && !appt.arrived_at && appt.status === 'confirmado'
   // paciente na sala de espera e sem outro passo do fluxo pela frente: o passo da vez é chamar
   const canCall = canEdit && !!onCall && inWaitingRoom
-  const callIsPrimary = canCall && !arriveIsPrimary && !nextStep
+  const callIsPrimary = !startIsPrimary && canCall && !arriveIsPrimary && !nextStep
   // ações de chegada/chamada que não são o passo da vez ficam recolhidas em "Mais"
   const showArriveInMore = canArrive && !appt.arrived_at && !arriveIsPrimary
   const showCallInMore = canCall && !callIsPrimary
@@ -431,7 +446,13 @@ function ApptDetailContent({
         )}
 
         <div className={styles.detailActions}>
-          {arriveIsPrimary ? (
+          {canStart && onStart ? (
+            <button type="button" className={styles.btnNextStep} onClick={() => onStart(appt)} disabled={starting}>
+              {starting ? 'Abrindo...' : 'Iniciar atendimento'}
+            </button>
+          ) : canContinue && onOpenProntuario ? (
+            <button type="button" className={styles.btnNextStep} onClick={() => onOpenProntuario(appt)}>Continuar atendimento</button>
+          ) : arriveIsPrimary ? (
             <button type="button" className={styles.btnNextStep} onClick={() => onArrive(appt, true)}>Paciente chegou</button>
           ) : callIsPrimary && onCall ? (
             <button type="button" className={styles.btnNextStep} onClick={() => onCall(appt)}>
@@ -544,6 +565,7 @@ function ApptDetailContent({
         </div>
         {showMore && (
           <div className={styles.moreActions}>
+            {onOpenProntuario && appt.patient_id && <button type="button" className={styles.btnGcalLarge} onClick={() => { setShowMore(false); onOpenProntuario(appt) }}>Abrir prontuário</button>}
             {showArriveInMore && <button type="button" className={styles.btnGcalLarge} onClick={() => { setShowMore(false); onArrive(appt, true) }}>Paciente chegou</button>}
             {showCallInMore && onCall && (
               <button type="button" className={styles.btnGcalLarge} onClick={() => { setShowMore(false); onCall(appt) }}>
@@ -626,7 +648,12 @@ function AgendaContent() {
   const canSellPackage = canSeeFinancialTotals(usePermissions('financeiro'))
   const readOnlyTitle = 'Seu perfil só pode visualizar'
   const flowEnabled = flowAvailable && canEditAgenda
+  const router = useRouter()
+  // atender = iniciar o atendimento e abrir o prontuário: é do profissional (ou do administrador) e exige acesso ao Prontuário
+  const canViewProntuario = usePermissions('prontuario').canView
+  const canAttend = flowEnabled && canViewProntuario && (isAdmin(user) || !!user?.professionalId)
   const [callingId, setCallingId] = useState<string | null>(null)
+  const [startingId, setStartingId] = useState<string | null>(null)
   const [appointments, setAppointments] = useState<Appointment[]>([])
   const [patients, setPatients] = useState<Patient[]>([])
   const { data: allProfessionals = [] } = useProfessionals(clinic?.id)
@@ -1923,6 +1950,23 @@ function AgendaContent() {
     } finally { setCallingId(null) }
   }
 
+  function openProntuario(appt: Appointment) {
+    if (appt.patient_id) router.push(patientHref(appt.patient_id))
+  }
+
+  // iniciar o atendimento direto da Agenda: grava o início (o cronômetro roda no prontuário) e abre o prontuário do paciente
+  async function startAttendance(appt: Appointment) {
+    if (!canAttend || !clinic || !appt.patient_id || startingId) return
+    setStartingId(appt.id)
+    try {
+      const res = await runFlowAction({ clinicId: clinic.id, userId: user?.id ?? null }, appt, 'start')
+      if (!res.ok) { showToast('error', res.error); loadData(); return }
+      setAppointments(prev => prev.map(a => a.id === appt.id ? mergePatch(a, res.patch) as Appointment : a))
+      void queryClient.invalidateQueries({ queryKey: ['pacientes', clinic.id] })
+      router.push(patientHref(appt.patient_id))
+    } finally { setStartingId(null) }
+  }
+
   async function markArrived(appt: Appointment, arrived: boolean) {
     if (!canEditAgenda) return
     // com o fluxo ativo, a chegada também muda o status para "aguardando" e entra na fila do dia
@@ -2663,6 +2707,9 @@ function AgendaContent() {
             canDelete={canDeleteAppt}
             onArrive={markArrived}
             onCall={flowEnabled ? callPatient : undefined}
+            onStart={canAttend ? startAttendance : undefined}
+            onOpenProntuario={canViewProntuario ? openProntuario : undefined}
+            starting={startingId === selected.id}
                   onPhoneAdded={(patientId, phone) => {
                     setAppointments(prev => prev.map(a =>
                       a.patient_id === patientId && a.patients
@@ -2707,6 +2754,9 @@ function AgendaContent() {
             canDelete={canDeleteAppt}
             onArrive={markArrived}
             onCall={flowEnabled ? callPatient : undefined}
+            onStart={canAttend ? startAttendance : undefined}
+            onOpenProntuario={canViewProntuario ? openProntuario : undefined}
+            starting={startingId === selected.id}
             onPhoneAdded={(patientId, phone) => {
               setAppointments(prev => prev.map(a =>
                 a.patient_id === patientId && a.patients

@@ -400,7 +400,11 @@ export function usePacientesData(clinicId: string | undefined) {
       }
     },
     enabled: !!clinicId,
-    staleTime: 3 * 60 * 1000,
+    // a recepção agenda em outro computador: ao voltar para a aba, a lista confere de novo (sem isso demorava minutos para o paciente novo aparecer)
+    staleTime: 30 * 1000,
+    refetchOnWindowFocus: true,
+    // e a cada minuto com a tela aberta (o react-query pausa com a aba em segundo plano), para o paciente novo aparecer sem recarregar
+    refetchInterval: 60 * 1000,
   })
 }
 
