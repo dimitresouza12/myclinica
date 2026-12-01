@@ -6,9 +6,9 @@
 .stat { display: flex; flex-direction: column; gap: 0.15rem; padding: 0.75rem 0.9rem; border: 1px solid var(--border-subtle); border-radius: 12px; background: var(--bg-secondary); min-width: 0; }
 .statValue { font-size: 1.4rem; font-weight: 700; color: var(--text-primary); font-variant-numeric: tabular-nums; }
 .statLabel { font-size: 0.75rem; color: var(--text-secondary); line-height: 1.3; }
-.t_good .statValue { color: #059669; }
-.t_warn .statValue { color: #D97706; }
-.t_bad .statValue { color: #DC2626; }
+.t_good .statValue { color: var(--st-ok); }
+.t_warn .statValue { color: var(--st-wait); }
+.t_bad .statValue { color: var(--st-bad); }
 
 .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .item { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.7rem 0; border-top: 1px solid var(--border-subtle); flex-wrap: wrap; }
@@ -18,11 +18,11 @@
 .sub { font-size: 0.78rem; color: var(--text-secondary); }
 
 .badge { font-size: 0.75rem; font-weight: 600; padding: 0.25rem 0.65rem; border-radius: 999px; background: var(--bg-tertiary); color: var(--text-secondary); white-space: nowrap; }
-.b_confirmado { background: #ECFDF5; color: #065F46; }
-.b_pediu_remarcacao { background: #FFFBEB; color: #92400E; }
-.b_respondeu { background: #EFF6FF; color: #1E40AF; }
-.b_falhou { background: #FEF2F2; color: #991B1B; }
+.b_confirmado { background: color-mix(in srgb, var(--st-ok) 16%, transparent); color: var(--st-ok); }
+.b_pediu_remarcacao { background: color-mix(in srgb, var(--st-wait) 16%, transparent); color: var(--st-wait); }
+.b_respondeu { background: color-mix(in srgb, var(--st-info) 16%, transparent); color: var(--st-info); }
+.b_falhou { background: color-mix(in srgb, var(--st-bad) 16%, transparent); color: var(--st-bad); }
 
-.error { font-size: 0.82rem; color: #B91C1C; background: #FEF2F2; border: 1px solid #FECACA; border-radius: 10px; padding: 0.6rem 0.8rem; margin: 0; }
+.error { font-size: 0.82rem; color: var(--text-primary); background: color-mix(in srgb, var(--st-bad) 14%, transparent); border: 1px solid color-mix(in srgb, var(--st-bad) 35%, transparent); border-radius: 10px; padding: 0.6rem 0.8rem; margin: 0; }
 
 @media (max-width: 600px) { .card { padding: 1.1rem; } }

@@ -30,7 +30,7 @@ function load(wa: Record<string, unknown> = {}, over: Record<string, Record<stri
       clinic_id: C1, instance_name: 'mc_1', status: 'conectado',
       confirm_enabled: false, confirm_mode: 'vespera', lembrete_enabled: false, lembrete_template: 'Lembrete {paciente}',
       aniversario_enabled: true, aniversario_send_time: '09:00:00', aniversario_template: 'Parabéns, {paciente}! Da {clinica}.',
-      vespera_send_time: '18:00:00', no_dia_hours_before: 3, send_window_start: '08:00:00', send_window_end: '20:00:00',
+      vespera_send_time: '18:00:00', no_dia_send_time: '08:00:00', lembrete_send_time: '10:00:00', send_window_start: '08:00:00', send_window_end: '20:00:00',
       late_booking_policy: 'enviar_agora', timezone: 'America/Fortaleza', message_template: 'Olá, {paciente}!', ...wa,
     }],
     patients: [patient('p1', '1990-11-17'), patient('p2', '1985-03-02')],

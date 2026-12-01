@@ -69,7 +69,7 @@ export function computeCloseDecision(evolutionState: EvolutionState | null): Clo
   return { action: 'wait' }
 }
 
-const SETTINGS_COLS = 'confirm_enabled, confirm_mode, lembrete_enabled, lembrete_template, aniversario_enabled, aniversario_send_time, aniversario_template, vespera_send_time, no_dia_hours_before, send_window_start, send_window_end, late_booking_policy, timezone, message_template, reply_yes_text, reply_no_text'
+const SETTINGS_COLS = 'confirm_enabled, confirm_mode, lembrete_enabled, lembrete_template, aniversario_enabled, aniversario_send_time, aniversario_template, vespera_send_time, no_dia_send_time, lembrete_send_time, send_window_start, send_window_end, late_booking_policy, timezone, message_template, reply_yes_text, reply_no_text'
 
 async function loadRow(clinicId: string): Promise<Row | null> {
   const { data } = await getAdminClient().from('clinic_whatsapp').select(COLS).eq('clinic_id', clinicId).maybeSingle()

@@ -9,7 +9,8 @@ const TZ = 'America/Sao_Paulo' // UTC-3 o ano todo (sem horário de verão desde
 const base: SendSettings = {
   mode: 'vespera',
   vesperaSendTime: '18:00',
-  noDiaHoursBefore: 2,
+  noDiaSendTime: '08:00',
+  lembreteSendTime: '08:00',
   windowStart: '08:00',
   windowEnd: '20:00',
   lateBookingPolicy: 'enviar_agora',
@@ -72,35 +73,40 @@ describe('plannedSends — véspera', () => {
   })
 })
 
-describe('plannedSends — no dia', () => {
-  it('consulta 14h, 2h antes → 12h', () => {
+describe('plannedSends — no dia (hora do relógio)', () => {
+  it('confirmação no dia às 08h, consulta 14h → sai às 08h', () => {
     const p = plannedSends(br('2026-10-14T14:00:00'), { ...base, mode: 'no_dia' })
     expect(p[0].kind).toBe('confirmacao')
-    expect(p[0].at.toISOString()).toBe(br('2026-10-14T12:00:00').toISOString())
+    expect(p[0].at.toISOString()).toBe(br('2026-10-14T08:00:00').toISOString())
   })
 
-  it('consulta 9h, 2h antes seria 7h (antes da janela) → abertura 8h, ainda antes da consulta', () => {
+  it('consulta 8h30: 1h antes seria 7h30 (antes da janela) → abertura 8h, ainda 30 min antes da consulta', () => {
+    const p = plannedSends(br('2026-10-14T08:30:00'), { ...base, mode: 'no_dia' })
+    expect(p[0].at.toISOString()).toBe(br('2026-10-14T08:00:00').toISOString())
+  })
+
+  it('consulta 9h, hora escolhida 8h → 8h (exatamente 1h antes)', () => {
     const p = plannedSends(br('2026-10-14T09:00:00'), { ...base, mode: 'no_dia' })
     expect(p[0].at.toISOString()).toBe(br('2026-10-14T08:00:00').toISOString())
   })
 
-  it('consulta 7h30: abertura 8h é depois da consulta → fecha no dia anterior às 20h', () => {
-    const p = plannedSends(br('2026-10-14T07:30:00'), { ...base, mode: 'no_dia' })
-    expect(p[0].at.toISOString()).toBe(br('2026-10-13T20:00:00').toISOString())
+  it('consulta 10h, hora escolhida 11h → sai 1h antes, 9h', () => {
+    const p = plannedSends(br('2026-10-14T10:00:00'), { ...base, mode: 'no_dia', noDiaSendTime: '11:00' })
+    expect(p[0].at.toISOString()).toBe(br('2026-10-14T09:00:00').toISOString())
   })
 
-  it('consulta 21h30, 2h antes seria 19h30 → dentro da janela, mantém', () => {
-    const p = plannedSends(br('2026-10-14T21:30:00'), { ...base, mode: 'no_dia' })
-    expect(p[0].at.toISOString()).toBe(br('2026-10-14T19:30:00').toISOString())
+  it('consulta 7h30: o dia anterior às 20h (fecha a janela)', () => {
+    const p = plannedSends(br('2026-10-14T07:30:00'), { ...base, mode: 'no_dia' })
+    expect(p[0].at.toISOString()).toBe(br('2026-10-13T20:00:00').toISOString())
   })
 })
 
 describe('plannedSends — ambos', () => {
-  it('confirmação na véspera + lembrete no dia', () => {
-    const p = plannedSends(br('2026-10-14T14:00:00'), { ...base, mode: 'ambos' })
+  it('confirmação na véspera + lembrete no dia (hora do relógio)', () => {
+    const p = plannedSends(br('2026-10-14T14:00:00'), { ...base, mode: 'ambos', lembreteSendTime: '10:00' })
     expect(p.map(x => x.kind)).toEqual(['confirmacao', 'lembrete'])
     expect(p[0].at.toISOString()).toBe(br('2026-10-13T18:00:00').toISOString())
-    expect(p[1].at.toISOString()).toBe(br('2026-10-14T12:00:00').toISOString())
+    expect(p[1].at.toISOString()).toBe(br('2026-10-14T10:00:00').toISOString())
   })
 })
 
@@ -183,10 +189,15 @@ describe('effectiveMode e modo "só lembrete"', () => {
     expect(effectiveMode(true, 'ambos', false)).toBe('vespera')
   })
 
-  it('só lembrete: um único envio do tipo lembrete, horas antes da consulta', () => {
-    const planned = plannedSends(br('2026-11-17T15:00'), { ...base, mode: 'lembrete', noDiaHoursBefore: 3 })
+  it('só lembrete: um único envio do tipo lembrete, na hora do relógio do dia da consulta', () => {
+    const planned = plannedSends(br('2026-11-17T15:00'), { ...base, mode: 'lembrete', lembreteSendTime: '09:30' })
     expect(planned).toHaveLength(1)
     expect(planned[0].kind).toBe('lembrete')
-    expect(planned[0].at).toEqual(br('2026-11-17T12:00'))
+    expect(planned[0].at).toEqual(br('2026-11-17T09:30'))
+  })
+
+  it('lembrete: consulta pouco depois da hora escolhida sai 1h antes da consulta', () => {
+    const s = { ...base, mode: 'lembrete' as const, lembreteSendTime: '10:00' }
+    expect(plannedSends(br('2026-11-17T10:30'), s)[0].at).toEqual(br('2026-11-17T09:30'))
   })
 })

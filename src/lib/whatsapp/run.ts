@@ -42,7 +42,8 @@ interface WaRow {
   aniversario_send_time: string
   aniversario_template: string
   vespera_send_time: string
-  no_dia_hours_before: number
+  no_dia_send_time: string
+  lembrete_send_time: string
   send_window_start: string
   send_window_end: string
   late_booking_policy: SendSettings['lateBookingPolicy']
@@ -82,7 +83,7 @@ export interface RunResult {
 
 const hhmm = (t: string) => t.slice(0, 5)
 
-const WA_COLS = 'clinic_id, instance_name, confirm_enabled, confirm_mode, lembrete_enabled, lembrete_template, aniversario_enabled, aniversario_send_time, aniversario_template, vespera_send_time, no_dia_hours_before, send_window_start, send_window_end, late_booking_policy, timezone, message_template'
+const WA_COLS = 'clinic_id, instance_name, confirm_enabled, confirm_mode, lembrete_enabled, lembrete_template, aniversario_enabled, aniversario_send_time, aniversario_template, vespera_send_time, no_dia_send_time, lembrete_send_time, send_window_start, send_window_end, late_booking_policy, timezone, message_template'
 
 /** Texto de cada tipo: a confirmação e o lembrete têm o próprio modelo. */
 const templateFor = (wa: WaRow, kind: ConfirmKind) => (kind === 'lembrete' ? wa.lembrete_template : wa.message_template)
@@ -92,7 +93,8 @@ function settingsFrom(r: WaRow): SendSettings {
     // nenhum interruptor de consulta ligado: o modo não é usado (a rotina nem lê as consultas)
     mode: effectiveMode(r.confirm_enabled, r.confirm_mode, r.lembrete_enabled) ?? 'vespera',
     vesperaSendTime: hhmm(r.vespera_send_time),
-    noDiaHoursBefore: r.no_dia_hours_before,
+    noDiaSendTime: hhmm(r.no_dia_send_time),
+    lembreteSendTime: hhmm(r.lembrete_send_time),
     windowStart: hhmm(r.send_window_start),
     windowEnd: hhmm(r.send_window_end),
     lateBookingPolicy: r.late_booking_policy,

@@ -398,6 +398,7 @@ a.pdfLink:focus-visible { outline: 2px solid var(--brand-accent); outline-offset
 }
 .sigiloBoxOn { border-color: var(--brand-primary); }
 .sigiloSwitch {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 0.6rem;

@@ -10,15 +10,20 @@ import { zonedTimeToUtc } from '@/lib/whatsapp/window'
 import { WARMUP_DAILY_LIMITS, PAUSE_WINDOW_MS } from '@/lib/whatsapp/safety'
 import styles from './WhatsAppSettingsForm.module.css'
 
-const TIME_OPTIONS = Array.from({ length: 35 }, (_, i) => {
-  const mins = 5 * 60 + i * 30
-  const v = `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`
-  return { value: v, label: v }
-})
-const HOURS_OPTIONS = Array.from({ length: 12 }, (_, i) => ({
-  value: String(i + 1),
-  label: `${i + 1} ${i === 0 ? 'hora' : 'horas'} antes`,
-}))
+/** Horas de 30 em 30 min dentro do horário permitido (e o valor já salvo, mesmo que tenha ficado de fora). */
+function timeOptions(start: string, end: string, current: string) {
+  const out: string[] = []
+  const [sh, sm] = start.split(':').map(Number)
+  const [eh, em] = end.split(':').map(Number)
+  for (let m = sh * 60 + sm; m <= eh * 60 + em; m += 30) {
+    out.push(`${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`)
+  }
+  if (!out.includes(current)) out.push(current)
+  return out.sort().map(v => ({ value: v, label: v }))
+}
+
+/** Opções do horário permitido (abertura e fechamento): 05:00 às 22:00, de 30 em 30 min. */
+const WINDOW_OPTIONS = timeOptions('05:00', '22:00', '05:00')
 
 /** Consulta de exemplo para a prévia: amanhã às 14h no fuso da clínica. */
 function sampleAppointmentAt(tz: string): Date {
@@ -95,6 +100,12 @@ export function WhatsAppSettingsForm({ connected, demo = false }: { connected: b
   const anyOn = form.confirmEnabled || form.lembreteEnabled || form.aniversarioEnabled
   // sem WhatsApp conectado só dá para desligar (ligar exigiria a conexão)
   const canToggle = (on: boolean) => connected || on
+  const timeOpts = (current: string) => timeOptions(form.windowStart, form.windowEnd, current)
+  const confirmTimeKey = form.confirmMode === 'no_dia' ? 'noDiaSendTime' : 'vesperaSendTime'
+  const confirmDayOptions = [
+    { value: 'vespera', label: 'na véspera' },
+    { value: 'no_dia', label: 'no dia da consulta', disabled: form.lembreteEnabled },
+  ]
 
   function toggleLembrete(on: boolean) {
     // com o lembrete ligado a confirmação sai na véspera (no dia, as duas mensagens sairiam juntas)
@@ -134,29 +145,23 @@ export function WhatsAppSettingsForm({ connected, demo = false }: { connected: b
 
         {form.confirmEnabled && (
           <div className={styles.sectionBody}>
-            <span className={styles.label}>Quando enviar</span>
-            <label className={`${styles.option} ${form.confirmMode === 'vespera' ? styles.optionOn : ''}`}>
-              <input type="radio" name="wa-mode" checked={form.confirmMode === 'vespera'} onChange={() => patch({ confirmMode: 'vespera' })} />
-              <span className={styles.optionBody}>
-                <strong>Na véspera da consulta</strong>
-                <span className={styles.optionLine}>Enviar às
-                  <span className={styles.inline}><SelectMenu value={form.vesperaSendTime} onChange={v => patch({ vesperaSendTime: v })} options={TIME_OPTIONS} /></span>
+            <div className={styles.sentence}>
+              <span>Enviar</span>
+              <span className={styles.inline}>
+                <SelectMenu ariaLabel="Dia da confirmação" variant="field" value={form.confirmMode === 'no_dia' ? 'no_dia' : 'vespera'}
+                  onChange={v => patch({ confirmMode: v === 'no_dia' ? 'no_dia' : 'vespera' })} options={confirmDayOptions} />
+              </span>
+              <span className={styles.timePart}>
+                <span>às</span>
+                <span className={styles.inlineShort}>
+                  <SelectMenu ariaLabel="Hora da confirmação" variant="field" value={form[confirmTimeKey]}
+                    onChange={v => patch({ [confirmTimeKey]: v })} options={timeOpts(form[confirmTimeKey])} />
                 </span>
               </span>
-            </label>
-            <label className={`${styles.option} ${form.confirmMode === 'no_dia' ? styles.optionOn : ''} ${form.lembreteEnabled ? styles.optionDisabled : ''}`}>
-              <input type="radio" name="wa-mode" checked={form.confirmMode === 'no_dia'} disabled={form.lembreteEnabled} onChange={() => patch({ confirmMode: 'no_dia' })} />
-              <span className={styles.optionBody}>
-                <strong>No dia da consulta</strong>
-                {form.lembreteEnabled ? (
-                  <span className={styles.optionSub}>Indisponível com o lembrete ligado: as duas mensagens sairiam na mesma hora.</span>
-                ) : (
-                  <span className={styles.optionLine}>Enviar
-                    <span className={styles.inline}><SelectMenu value={String(form.noDiaHoursBefore)} onChange={v => patch({ noDiaHoursBefore: Number(v) })} options={HOURS_OPTIONS} /></span>
-                  </span>
-                )}
-              </span>
-            </label>
+            </div>
+            {form.lembreteEnabled && (
+              <p className={styles.hint}>Com o lembrete ligado, a confirmação sai na véspera: no dia da consulta o paciente receberia as duas mensagens juntas.</p>
+            )}
 
             <WhatsAppTemplatePicker
               name="wa-template-confirm"
@@ -173,11 +178,11 @@ export function WhatsAppSettingsForm({ connected, demo = false }: { connected: b
             <div className={styles.twoCols}>
               <div className={styles.field}>
                 <label className={styles.label} htmlFor="wa-yes">Resposta quando o paciente confirma</label>
-                <input id="wa-yes" className={styles.input} maxLength={MAX_REPLY} value={form.replyYesText} onChange={e => patch({ replyYesText: e.target.value })} />
+                <textarea id="wa-yes" className={`${styles.input} ${styles.textarea}`} rows={3} maxLength={MAX_REPLY} value={form.replyYesText} onChange={e => patch({ replyYesText: e.target.value })} />
               </div>
               <div className={styles.field}>
                 <label className={styles.label} htmlFor="wa-no">Resposta quando o paciente pede para remarcar</label>
-                <input id="wa-no" className={styles.input} maxLength={MAX_REPLY} value={form.replyNoText} onChange={e => patch({ replyNoText: e.target.value })} />
+                <textarea id="wa-no" className={`${styles.input} ${styles.textarea}`} rows={3} maxLength={MAX_REPLY} value={form.replyNoText} onChange={e => patch({ replyNoText: e.target.value })} />
               </div>
             </div>
           </div>
@@ -190,7 +195,7 @@ export function WhatsAppSettingsForm({ connected, demo = false }: { connected: b
           <div>
             <h3 id="wa-sec-lembrete" className={styles.sectionTitle}>Lembrete da consulta</h3>
             <p className={styles.optionSub}>
-              Avisa o paciente algumas horas antes da consulta, inclusive quem já confirmou. Não pede resposta.
+              Avisa o paciente no dia da consulta, inclusive quem já confirmou. Não pede resposta.
             </p>
           </div>
           <Switch label="Lembrete da consulta" checked={form.lembreteEnabled} disabled={!canToggle(form.lembreteEnabled)} onChange={toggleLembrete} />
@@ -198,10 +203,14 @@ export function WhatsAppSettingsForm({ connected, demo = false }: { connected: b
 
         {form.lembreteEnabled && (
           <div className={styles.sectionBody}>
-            <div className={styles.field}>
-              <span className={styles.label}>Quando enviar</span>
-              <span className={styles.inline}><SelectMenu value={String(form.noDiaHoursBefore)} onChange={v => patch({ noDiaHoursBefore: Number(v) })} options={HOURS_OPTIONS} /></span>
+            <div className={styles.sentence}>
+              <span>Enviar no dia da consulta, às</span>
+              <span className={styles.inlineShort}>
+                <SelectMenu ariaLabel="Hora do lembrete" variant="field" value={form.lembreteSendTime}
+                  onChange={v => patch({ lembreteSendTime: v })} options={timeOpts(form.lembreteSendTime)} />
+              </span>
             </div>
+            <p className={styles.hint}>Se a consulta for mais cedo que essa hora, o lembrete sai antes, pelo menos 1 hora antes da consulta.</p>
             <WhatsAppTemplatePicker
               name="wa-template-lembrete"
               legend="Modelo da mensagem"
@@ -228,10 +237,12 @@ export function WhatsAppSettingsForm({ connected, demo = false }: { connected: b
 
         {form.aniversarioEnabled && (
           <div className={styles.sectionBody}>
-            <div className={styles.field}>
-              <span className={styles.label}>Enviar a partir das</span>
-              <span className={styles.inline}><SelectMenu value={form.aniversarioSendTime} onChange={v => patch({ aniversarioSendTime: v })} options={TIME_OPTIONS} /></span>
-              <span className={styles.hint}>Precisa estar dentro do horário permitido para envio, logo abaixo.</span>
+            <div className={styles.sentence}>
+              <span>Enviar no dia do aniversário, às</span>
+              <span className={styles.inlineShort}>
+                <SelectMenu ariaLabel="Hora da mensagem de aniversário" variant="field" value={form.aniversarioSendTime}
+                  onChange={v => patch({ aniversarioSendTime: v })} options={timeOpts(form.aniversarioSendTime)} />
+              </span>
             </div>
             <WhatsAppTemplatePicker
               name="wa-template-aniversario"
@@ -245,31 +256,38 @@ export function WhatsAppSettingsForm({ connected, demo = false }: { connected: b
         )}
       </section>
 
-      {/* ── regras comuns ── */}
-      <fieldset className={styles.fieldset}>
-        <legend className={styles.legend}>Horário permitido para envio</legend>
-        <div className={styles.twoCols}>
-          <div className={styles.field}>
-            <span className={styles.label}>Das</span>
-            <SelectMenu value={form.windowStart} onChange={v => patch({ windowStart: v })} options={TIME_OPTIONS} />
-          </div>
-          <div className={styles.field}>
-            <span className={styles.label}>Até as</span>
-            <SelectMenu value={form.windowEnd} onChange={v => patch({ windowEnd: v })} options={TIME_OPTIONS} />
-          </div>
-        </div>
-        <p className={styles.hint}>Vale para os três envios: nenhuma mensagem sai fora desse horário. O que cair de madrugada espera a janela abrir.</p>
+      {/* ── regras comuns, recolhidas ── */}
+      <details className={styles.advanced}>
+        <summary className={styles.advancedSummary}>Avançado</summary>
+        <div className={styles.advancedBody}>
+          <fieldset className={styles.fieldsetPlain}>
+            <legend className={styles.legend}>Horário permitido para envio</legend>
+            <div className={styles.twoCols}>
+              <div className={styles.field}>
+                <span className={styles.label}>Das</span>
+                <SelectMenu ariaLabel="Início do horário permitido" value={form.windowStart} onChange={v => patch({ windowStart: v })} options={WINDOW_OPTIONS} />
+              </div>
+              <div className={styles.field}>
+                <span className={styles.label}>Até as</span>
+                <SelectMenu ariaLabel="Fim do horário permitido" value={form.windowEnd} onChange={v => patch({ windowEnd: v })} options={WINDOW_OPTIONS} />
+              </div>
+            </div>
+            <p className={styles.hint}>Vale para os três envios: nenhuma mensagem sai fora desse horário. O que cair de madrugada espera o horário abrir. As horas escolhidas acima precisam estar dentro dele.</p>
+          </fieldset>
 
-        <span className={styles.label}>Consulta marcada depois do horário de envio</span>
-        <label className={styles.radioRow}>
-          <input type="radio" name="wa-late" checked={form.lateBookingPolicy === 'enviar_agora'} onChange={() => patch({ lateBookingPolicy: 'enviar_agora' })} />
-          Enviar assim que possível
-        </label>
-        <label className={styles.radioRow}>
-          <input type="radio" name="wa-late" checked={form.lateBookingPolicy === 'nao_enviar'} onChange={() => patch({ lateBookingPolicy: 'nao_enviar' })} />
-          Não enviar
-        </label>
-      </fieldset>
+          <fieldset className={styles.fieldsetPlain}>
+            <legend className={styles.legend}>Consulta marcada depois do horário de envio</legend>
+            <label className={styles.radioRow}>
+              <input type="radio" name="wa-late" checked={form.lateBookingPolicy === 'enviar_agora'} onChange={() => patch({ lateBookingPolicy: 'enviar_agora' })} />
+              Enviar assim que possível
+            </label>
+            <label className={styles.radioRow}>
+              <input type="radio" name="wa-late" checked={form.lateBookingPolicy === 'nao_enviar'} onChange={() => patch({ lateBookingPolicy: 'nao_enviar' })} />
+              Não enviar
+            </label>
+          </fieldset>
+        </div>
+      </details>
 
       {msg && <p className={msg.ok ? styles.ok : styles.error} role="status">{msg.text}</p>}
       {!msg && validation && !validation.ok && dirty && <p className={styles.error}>{validation.error}</p>}

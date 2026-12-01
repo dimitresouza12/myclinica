@@ -14,8 +14,9 @@ export type SendMode = ConfirmMode | 'lembrete'
 
 export interface SendSettings {
   mode: SendMode
-  vesperaSendTime: string      // 'HH:MM'
-  noDiaHoursBefore: number
+  vesperaSendTime: string      // 'HH:MM', na véspera da consulta
+  noDiaSendTime: string        // 'HH:MM', no dia da consulta (confirmação "no dia")
+  lembreteSendTime: string     // 'HH:MM', no dia da consulta (lembrete)
   windowStart: string          // 'HH:MM'
   windowEnd: string            // 'HH:MM'
   lateBookingPolicy: LateBookingPolicy
@@ -24,6 +25,9 @@ export interface SendSettings {
 
 /** Menos que isso antes da consulta, não adianta mais confirmar. */
 export const MIN_LEAD_MINUTES = 30
+
+/** Envio "no dia" num horário do relógio: se a consulta é antes disso, sai pelo menos esta antecedência antes dela. */
+export const SAME_DAY_LEAD_MINUTES = 60
 
 const MIN = 60_000
 const HOUR = 60 * MIN
@@ -113,22 +117,27 @@ export function plannedSends(appointmentAt: Date, s: SendSettings): PlannedSend[
   const out: PlannedSend[] = []
 
   const vespera = () => adjustToWindow(atLocalTime(appointmentAt, s.vesperaSendTime, -1, tz), appointmentAt, s)
-  const noDia = () => adjustToWindow(new Date(appointmentAt.getTime() - s.noDiaHoursBefore * HOUR), appointmentAt, s)
+  // Horário do relógio no dia da consulta; se a consulta é mais cedo que isso, o envio sai antes dela
+  const sameDay = (hhmm: string) => {
+    const clock = atLocalTime(appointmentAt, hhmm, 0, tz)
+    const latest = new Date(appointmentAt.getTime() - SAME_DAY_LEAD_MINUTES * MIN)
+    return adjustToWindow(clock <= latest ? clock : latest, appointmentAt, s)
+  }
 
-  if (s.mode === 'lembrete') out.push({ kind: 'lembrete', at: noDia() })
+  if (s.mode === 'lembrete') out.push({ kind: 'lembrete', at: sameDay(s.lembreteSendTime) })
   else if (s.mode === 'vespera') out.push({ kind: 'confirmacao', at: vespera() })
-  else if (s.mode === 'no_dia') out.push({ kind: 'confirmacao', at: noDia() })
+  else if (s.mode === 'no_dia') out.push({ kind: 'confirmacao', at: sameDay(s.noDiaSendTime) })
   else {
     out.push({ kind: 'confirmacao', at: vespera() })
-    out.push({ kind: 'lembrete', at: noDia() })
+    out.push({ kind: 'lembrete', at: sameDay(s.lembreteSendTime) })
   }
   return out
 }
 
 /**
  * Junta os interruptores de confirmação e de lembrete no modo que `plannedSends` entende.
- * Confirmação sai na véspera ou no dia (confirmMode); o lembrete sai sempre `noDiaHoursBefore` horas antes.
- * Com os dois ligados a confirmação fica na véspera (no dia os dois sairiam na mesma hora).
+ * Confirmação sai na véspera ou no dia (confirmMode); o lembrete sai sempre no dia, no horário `lembreteSendTime`.
+ * Com os dois ligados a confirmação fica na véspera (no dia os dois sairiam juntos).
  * null = nenhum dos dois ligado, nada a enviar por consulta.
  */
 export function effectiveMode(

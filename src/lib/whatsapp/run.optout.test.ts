@@ -26,7 +26,7 @@ function load(over: Record<string, Record<string, unknown>[]> = {}, wa: Record<s
     clinics: [{ id: C1, name: 'Clínica', demo_mode: false }],
     clinic_whatsapp: [{
       clinic_id: C1, instance_name: 'mc_1', status: 'conectado', confirm_enabled: true, confirm_mode: 'no_dia', vespera_send_time: '18:00:00',
-      no_dia_hours_before: 3, send_window_start: '08:00:00', send_window_end: '20:00:00', late_booking_policy: 'enviar_agora',
+      no_dia_send_time: '08:00:00', lembrete_send_time: '10:00:00', send_window_start: '08:00:00', send_window_end: '20:00:00', late_booking_policy: 'enviar_agora',
       timezone: 'America/Fortaleza', message_template: 'Olá, {paciente}!', ...wa,
     }],
     appointments: [appt('a1', '(85) 99999-8888'), appt('a2', '(85) 98888-7777')],

@@ -8,15 +8,16 @@ export interface WhatsAppSettings {
   confirmEnabled: boolean
   /** Quando a confirmação sai: véspera ou no dia. ('ambos' é legado: vira véspera + lembrete ligado.) */
   confirmMode: ConfirmMode
-  /** Lembrete da consulta, `noDiaHoursBefore` horas antes. Independe da confirmação. */
+  /** Lembrete da consulta, no dia, às `lembreteSendTime`. Independe da confirmação. */
   lembreteEnabled: boolean
   lembreteTemplate: string
   /** Mensagem de aniversário do paciente. */
   aniversarioEnabled: boolean
   aniversarioSendTime: string  // 'HH:MM', dentro do horário permitido
   aniversarioTemplate: string
-  vesperaSendTime: string      // 'HH:MM'
-  noDiaHoursBefore: number
+  vesperaSendTime: string      // 'HH:MM', confirmação na véspera
+  noDiaSendTime: string        // 'HH:MM', confirmação no dia da consulta
+  lembreteSendTime: string     // 'HH:MM', lembrete no dia da consulta
   windowStart: string          // 'HH:MM'
   windowEnd: string            // 'HH:MM'
   lateBookingPolicy: LateBookingPolicy
@@ -44,7 +45,8 @@ export const DEFAULT_SETTINGS: WhatsAppSettings = {
   aniversarioSendTime: '09:00',
   aniversarioTemplate: DEFAULT_ANIVERSARIO_TEMPLATE,
   vesperaSendTime: '18:00',
-  noDiaHoursBefore: 2,
+  noDiaSendTime: '08:00',
+  lembreteSendTime: '08:00',
   windowStart: '08:00',
   windowEnd: '20:00',
   lateBookingPolicy: 'enviar_agora',
@@ -120,7 +122,8 @@ export function validateSettings(raw: unknown): ValidateResult {
   }
 
   for (const [key, label] of [
-    ['vesperaSendTime', 'horário da véspera'], ['windowStart', 'início do horário de envio'],
+    ['vesperaSendTime', 'horário da véspera'], ['noDiaSendTime', 'horário da confirmação no dia'],
+    ['lembreteSendTime', 'horário do lembrete'], ['windowStart', 'início do horário de envio'],
     ['windowEnd', 'fim do horário de envio'], ['aniversarioSendTime', 'horário da mensagem de aniversário'],
   ] as const) {
     if (typeof r[key] !== 'string' || !HHMM.test(r[key] as string)) return fail(`O ${label} precisa estar no formato HH:MM.`)
@@ -129,15 +132,17 @@ export function validateSettings(raw: unknown): ValidateResult {
   const windowEnd = r.windowEnd as string
   if (windowStart >= windowEnd) return fail('O início do horário de envio precisa ser antes do fim.')
 
+  // Os horários escolhidos precisam caber no horário permitido (seção Avançado da tela)
+  const vesperaSendTime = r.vesperaSendTime as string
+  const noDiaSendTime = r.noDiaSendTime as string
+  const lembreteSendTime = r.lembreteSendTime as string
   const aniversarioSendTime = r.aniversarioSendTime as string
-  if (r.aniversarioEnabled && (aniversarioSendTime < windowStart || aniversarioSendTime > windowEnd)) {
-    return fail(`O horário da mensagem de aniversário precisa estar dentro do horário permitido para envio (${windowStart} às ${windowEnd}).`)
-  }
-
-  const hours = r.noDiaHoursBefore
-  if (typeof hours !== 'number' || !Number.isInteger(hours) || hours < 1 || hours > 12) {
-    return fail('As horas de antecedência precisam ser um número de 1 a 12.')
-  }
+  const inWindow = (t: string) => t >= windowStart && t <= windowEnd
+  const outside = (what: string) => fail(`O horário ${what} precisa estar dentro do horário permitido para envio (${windowStart} às ${windowEnd}). Escolha outra hora ou ajuste o horário em Avançado.`)
+  if (r.confirmEnabled && confirmMode === 'vespera' && !inWindow(vesperaSendTime)) return outside('da confirmação')
+  if (r.confirmEnabled && confirmMode === 'no_dia' && !inWindow(noDiaSendTime)) return outside('da confirmação')
+  if (lembreteEnabled && !inWindow(lembreteSendTime)) return outside('do lembrete')
+  if (r.aniversarioEnabled && !inWindow(aniversarioSendTime)) return outside('da mensagem de aniversário')
 
   const timezone = typeof r.timezone === 'string' ? r.timezone : ''
   if (!validTimezone(timezone)) return fail('Fuso horário inválido.')
@@ -166,8 +171,9 @@ export function validateSettings(raw: unknown): ValidateResult {
       aniversarioEnabled: r.aniversarioEnabled,
       aniversarioSendTime,
       aniversarioTemplate: aniversarioTemplate.value,
-      vesperaSendTime: r.vesperaSendTime as string,
-      noDiaHoursBefore: hours,
+      vesperaSendTime,
+      noDiaSendTime,
+      lembreteSendTime,
       windowStart,
       windowEnd,
       lateBookingPolicy: r.lateBookingPolicy as LateBookingPolicy,
@@ -190,7 +196,8 @@ export interface SettingsRow {
   aniversario_send_time: string
   aniversario_template: string
   vespera_send_time: string
-  no_dia_hours_before: number
+  no_dia_send_time: string
+  lembrete_send_time: string
   send_window_start: string
   send_window_end: string
   late_booking_policy: LateBookingPolicy
@@ -213,7 +220,8 @@ export function rowToSettings(r: SettingsRow): WhatsAppSettings {
     aniversarioSendTime: hhmm(r.aniversario_send_time),
     aniversarioTemplate: r.aniversario_template,
     vesperaSendTime: hhmm(r.vespera_send_time),
-    noDiaHoursBefore: r.no_dia_hours_before,
+    noDiaSendTime: hhmm(r.no_dia_send_time),
+    lembreteSendTime: hhmm(r.lembrete_send_time),
     windowStart: hhmm(r.send_window_start),
     windowEnd: hhmm(r.send_window_end),
     lateBookingPolicy: r.late_booking_policy,
@@ -234,7 +242,8 @@ export function settingsToRow(s: WhatsAppSettings): SettingsRow {
     aniversario_send_time: s.aniversarioSendTime,
     aniversario_template: s.aniversarioTemplate,
     vespera_send_time: s.vesperaSendTime,
-    no_dia_hours_before: s.noDiaHoursBefore,
+    no_dia_send_time: s.noDiaSendTime,
+    lembrete_send_time: s.lembreteSendTime,
     send_window_start: s.windowStart,
     send_window_end: s.windowEnd,
     late_booking_policy: s.lateBookingPolicy,
