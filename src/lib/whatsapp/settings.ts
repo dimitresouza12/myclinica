@@ -4,8 +4,17 @@
 import type { ConfirmMode, LateBookingPolicy } from './window'
 
 export interface WhatsAppSettings {
+  /** Confirmação da consulta (pede SIM/NÃO). */
   confirmEnabled: boolean
+  /** Quando a confirmação sai: véspera ou no dia. ('ambos' é legado: vira véspera + lembrete ligado.) */
   confirmMode: ConfirmMode
+  /** Lembrete da consulta, `noDiaHoursBefore` horas antes. Independe da confirmação. */
+  lembreteEnabled: boolean
+  lembreteTemplate: string
+  /** Mensagem de aniversário do paciente. */
+  aniversarioEnabled: boolean
+  aniversarioSendTime: string  // 'HH:MM', dentro do horário permitido
+  aniversarioTemplate: string
   vesperaSendTime: string      // 'HH:MM'
   noDiaHoursBefore: number
   windowStart: string          // 'HH:MM'
@@ -20,9 +29,20 @@ export interface WhatsAppSettings {
 export const DEFAULT_MESSAGE_TEMPLATE =
   'Olá, {paciente}! Sua consulta na {clinica} está marcada para {data} às {hora}{com_profissional}.'
 
+export const DEFAULT_LEMBRETE_TEMPLATE =
+  'Olá, {paciente}! Lembrete: sua consulta na {clinica} é {data} às {hora}{com_profissional}.'
+
+export const DEFAULT_ANIVERSARIO_TEMPLATE =
+  'Parabéns, {paciente}! A equipe da {clinica} deseja a você um dia muito feliz e com muita saúde.'
+
 export const DEFAULT_SETTINGS: WhatsAppSettings = {
   confirmEnabled: false,
   confirmMode: 'vespera',
+  lembreteEnabled: false,
+  lembreteTemplate: DEFAULT_LEMBRETE_TEMPLATE,
+  aniversarioEnabled: false,
+  aniversarioSendTime: '09:00',
+  aniversarioTemplate: DEFAULT_ANIVERSARIO_TEMPLATE,
   vesperaSendTime: '18:00',
   noDiaHoursBefore: 2,
   windowStart: '08:00',
@@ -36,6 +56,9 @@ export const DEFAULT_SETTINGS: WhatsAppSettings = {
 
 /** Variáveis que o texto da mensagem aceita (ver message.ts). */
 export const KNOWN_VARS = ['paciente', 'clinica', 'data', 'hora', 'profissional', 'com_profissional'] as const
+
+/** Variáveis do texto de aniversário (não há consulta, então sem data, hora nem profissional). */
+export const BIRTHDAY_VARS = ['paciente', 'clinica'] as const
 
 export const MAX_TEMPLATE = 500
 export const MAX_REPLY = 300
@@ -58,12 +81,24 @@ function cleanText(v: unknown): string | null {
   return t && !CONTROL_CHARS.test(t) ? t : null
 }
 
-export function unknownVariables(template: string): string[] {
+export function unknownVariables(template: string, known: readonly string[] = KNOWN_VARS): string[] {
   const found = new Set<string>()
   for (const m of template.matchAll(/\{(\w+)\}/g)) {
-    if (!(KNOWN_VARS as readonly string[]).includes(m[1])) found.add(m[1])
+    if (!known.includes(m[1])) found.add(m[1])
   }
   return [...found]
+}
+
+/** Texto de mensagem: obrigatório, até MAX_TEMPLATE, só com variáveis conhecidas. */
+function checkTemplate(raw: unknown, label: string, known: readonly string[]): { ok: true; value: string } | { ok: false; error: string } {
+  const t = cleanText(raw)
+  if (!t) return { ok: false, error: `Escreva o texto ${label}.` }
+  if (t.length > MAX_TEMPLATE) return { ok: false, error: `O texto ${label} pode ter até ${MAX_TEMPLATE} caracteres.` }
+  const unknown = unknownVariables(t, known)
+  if (unknown.length > 0) {
+    return { ok: false, error: `O texto ${label} usa uma variável que não existe: {${unknown[0]}}. Use só ${known.map(v => `{${v}}`).join(', ')}.` }
+  }
+  return { ok: true, value: t }
 }
 
 export function validateSettings(raw: unknown): ValidateResult {
@@ -71,15 +106,33 @@ export function validateSettings(raw: unknown): ValidateResult {
   const fail = (error: string): ValidateResult => ({ ok: false, error })
 
   if (typeof r.confirmEnabled !== 'boolean') return fail('Informe se a confirmação automática fica ligada.')
+  if (typeof r.lembreteEnabled !== 'boolean') return fail('Informe se o lembrete fica ligado.')
+  if (typeof r.aniversarioEnabled !== 'boolean') return fail('Informe se a mensagem de aniversário fica ligada.')
   if (!MODES.includes(r.confirmMode as ConfirmMode)) return fail('Escolha quando enviar a confirmação.')
   if (!POLICIES.includes(r.lateBookingPolicy as LateBookingPolicy)) return fail('Escolha o que fazer com consulta marcada em cima da hora.')
 
-  for (const [key, label] of [['vesperaSendTime', 'horário da véspera'], ['windowStart', 'início do horário de envio'], ['windowEnd', 'fim do horário de envio']] as const) {
+  // 'ambos' (versão antiga da tela) = confirmação na véspera + lembrete no dia
+  const legacyBoth = r.confirmMode === 'ambos'
+  const confirmMode: ConfirmMode = legacyBoth ? 'vespera' : (r.confirmMode as ConfirmMode)
+  const lembreteEnabled = r.lembreteEnabled || (legacyBoth && r.confirmEnabled === true)
+  if (r.confirmEnabled && lembreteEnabled && confirmMode === 'no_dia') {
+    return fail('Com o lembrete ligado, a confirmação precisa sair na véspera. No dia, o paciente receberia as duas mensagens na mesma hora.')
+  }
+
+  for (const [key, label] of [
+    ['vesperaSendTime', 'horário da véspera'], ['windowStart', 'início do horário de envio'],
+    ['windowEnd', 'fim do horário de envio'], ['aniversarioSendTime', 'horário da mensagem de aniversário'],
+  ] as const) {
     if (typeof r[key] !== 'string' || !HHMM.test(r[key] as string)) return fail(`O ${label} precisa estar no formato HH:MM.`)
   }
   const windowStart = r.windowStart as string
   const windowEnd = r.windowEnd as string
   if (windowStart >= windowEnd) return fail('O início do horário de envio precisa ser antes do fim.')
+
+  const aniversarioSendTime = r.aniversarioSendTime as string
+  if (r.aniversarioEnabled && (aniversarioSendTime < windowStart || aniversarioSendTime > windowEnd)) {
+    return fail(`O horário da mensagem de aniversário precisa estar dentro do horário permitido para envio (${windowStart} às ${windowEnd}).`)
+  }
 
   const hours = r.noDiaHoursBefore
   if (typeof hours !== 'number' || !Number.isInteger(hours) || hours < 1 || hours > 12) {
@@ -89,13 +142,12 @@ export function validateSettings(raw: unknown): ValidateResult {
   const timezone = typeof r.timezone === 'string' ? r.timezone : ''
   if (!validTimezone(timezone)) return fail('Fuso horário inválido.')
 
-  const messageTemplate = cleanText(r.messageTemplate)
-  if (!messageTemplate) return fail('Escreva o texto da mensagem.')
-  if (messageTemplate.length > MAX_TEMPLATE) return fail(`O texto da mensagem pode ter até ${MAX_TEMPLATE} caracteres.`)
-  const unknown = unknownVariables(messageTemplate)
-  if (unknown.length > 0) {
-    return fail(`O texto usa uma variável que não existe: {${unknown[0]}}. Use só ${KNOWN_VARS.map(v => `{${v}}`).join(', ')}.`)
-  }
+  const messageTemplate = checkTemplate(r.messageTemplate, 'da confirmação', KNOWN_VARS)
+  if (!messageTemplate.ok) return fail(messageTemplate.error)
+  const lembreteTemplate = checkTemplate(r.lembreteTemplate, 'do lembrete', KNOWN_VARS)
+  if (!lembreteTemplate.ok) return fail(lembreteTemplate.error)
+  const aniversarioTemplate = checkTemplate(r.aniversarioTemplate, 'do aniversário', BIRTHDAY_VARS)
+  if (!aniversarioTemplate.ok) return fail(aniversarioTemplate.error)
 
   const replyYesText = cleanText(r.replyYesText)
   const replyNoText = cleanText(r.replyNoText)
@@ -108,14 +160,19 @@ export function validateSettings(raw: unknown): ValidateResult {
     ok: true,
     value: {
       confirmEnabled: r.confirmEnabled,
-      confirmMode: r.confirmMode as ConfirmMode,
+      confirmMode,
+      lembreteEnabled,
+      lembreteTemplate: lembreteTemplate.value,
+      aniversarioEnabled: r.aniversarioEnabled,
+      aniversarioSendTime,
+      aniversarioTemplate: aniversarioTemplate.value,
       vesperaSendTime: r.vesperaSendTime as string,
       noDiaHoursBefore: hours,
       windowStart,
       windowEnd,
       lateBookingPolicy: r.lateBookingPolicy as LateBookingPolicy,
       timezone,
-      messageTemplate,
+      messageTemplate: messageTemplate.value,
       replyYesText,
       replyNoText,
     },
@@ -127,6 +184,11 @@ export function validateSettings(raw: unknown): ValidateResult {
 export interface SettingsRow {
   confirm_enabled: boolean
   confirm_mode: ConfirmMode
+  lembrete_enabled: boolean
+  lembrete_template: string
+  aniversario_enabled: boolean
+  aniversario_send_time: string
+  aniversario_template: string
   vespera_send_time: string
   no_dia_hours_before: number
   send_window_start: string
@@ -143,7 +205,13 @@ const hhmm = (t: string) => t.slice(0, 5)
 export function rowToSettings(r: SettingsRow): WhatsAppSettings {
   return {
     confirmEnabled: r.confirm_enabled,
-    confirmMode: r.confirm_mode,
+    // 'ambos' antigo (linha ainda não migrada) já é lido como véspera + lembrete
+    confirmMode: r.confirm_mode === 'ambos' ? 'vespera' : r.confirm_mode,
+    lembreteEnabled: r.lembrete_enabled || (r.confirm_mode === 'ambos' && r.confirm_enabled),
+    lembreteTemplate: r.lembrete_template,
+    aniversarioEnabled: r.aniversario_enabled,
+    aniversarioSendTime: hhmm(r.aniversario_send_time),
+    aniversarioTemplate: r.aniversario_template,
     vesperaSendTime: hhmm(r.vespera_send_time),
     noDiaHoursBefore: r.no_dia_hours_before,
     windowStart: hhmm(r.send_window_start),
@@ -160,6 +228,11 @@ export function settingsToRow(s: WhatsAppSettings): SettingsRow {
   return {
     confirm_enabled: s.confirmEnabled,
     confirm_mode: s.confirmMode,
+    lembrete_enabled: s.lembreteEnabled,
+    lembrete_template: s.lembreteTemplate,
+    aniversario_enabled: s.aniversarioEnabled,
+    aniversario_send_time: s.aniversarioSendTime,
+    aniversario_template: s.aniversarioTemplate,
     vespera_send_time: s.vesperaSendTime,
     no_dia_hours_before: s.noDiaHoursBefore,
     send_window_start: s.windowStart,

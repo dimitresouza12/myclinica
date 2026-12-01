@@ -6,8 +6,14 @@ export type ConfirmMode = 'vespera' | 'no_dia' | 'ambos'
 export type ConfirmKind = 'confirmacao' | 'lembrete'
 export type LateBookingPolicy = 'enviar_agora' | 'nao_enviar'
 
+/**
+ * 'lembrete' (só lembrete, sem confirmação) não é um valor da coluna confirm_mode: é derivado
+ * dos interruptores por `effectiveMode` (confirmação e lembrete são ligados separadamente).
+ */
+export type SendMode = ConfirmMode | 'lembrete'
+
 export interface SendSettings {
-  mode: ConfirmMode
+  mode: SendMode
   vesperaSendTime: string      // 'HH:MM'
   noDiaHoursBefore: number
   windowStart: string          // 'HH:MM'
@@ -109,13 +115,29 @@ export function plannedSends(appointmentAt: Date, s: SendSettings): PlannedSend[
   const vespera = () => adjustToWindow(atLocalTime(appointmentAt, s.vesperaSendTime, -1, tz), appointmentAt, s)
   const noDia = () => adjustToWindow(new Date(appointmentAt.getTime() - s.noDiaHoursBefore * HOUR), appointmentAt, s)
 
-  if (s.mode === 'vespera') out.push({ kind: 'confirmacao', at: vespera() })
+  if (s.mode === 'lembrete') out.push({ kind: 'lembrete', at: noDia() })
+  else if (s.mode === 'vespera') out.push({ kind: 'confirmacao', at: vespera() })
   else if (s.mode === 'no_dia') out.push({ kind: 'confirmacao', at: noDia() })
   else {
     out.push({ kind: 'confirmacao', at: vespera() })
     out.push({ kind: 'lembrete', at: noDia() })
   }
   return out
+}
+
+/**
+ * Junta os interruptores de confirmação e de lembrete no modo que `plannedSends` entende.
+ * Confirmação sai na véspera ou no dia (confirmMode); o lembrete sai sempre `noDiaHoursBefore` horas antes.
+ * Com os dois ligados a confirmação fica na véspera (no dia os dois sairiam na mesma hora).
+ * null = nenhum dos dois ligado, nada a enviar por consulta.
+ */
+export function effectiveMode(
+  confirmEnabled: boolean, confirmMode: ConfirmMode, lembreteEnabled: boolean,
+): SendMode | null {
+  if (confirmEnabled && lembreteEnabled) return 'ambos'
+  if (confirmEnabled) return confirmMode === 'ambos' ? 'vespera' : confirmMode
+  if (lembreteEnabled) return 'lembrete'
+  return null
 }
 
 export type SkipReason =

@@ -594,6 +594,7 @@ export function useCommissionsData(clinicId: string | undefined, period: string 
 
 // ── WhatsApp da clínica (estado da conexão, para a Agenda e o Dashboard) ──────
 
+/** `confirmEnabled`: algum envio automático ligado (confirmação, lembrete ou aniversário). */
 export interface WhatsAppState { status: 'desconectado' | 'aguardando_qr' | 'conectado'; confirmEnabled: boolean }
 
 export function useWhatsAppState(clinicId: string | undefined) {
@@ -601,8 +602,8 @@ export function useWhatsAppState(clinicId: string | undefined) {
     queryKey: ['whatsapp-state', clinicId],
     queryFn: async (): Promise<WhatsAppState | null> => {
       if (!clinicId) return null
-      const { data } = await supabase.from('clinic_whatsapp').select('status, confirm_enabled').eq('clinic_id', clinicId).maybeSingle()
-      return data ? { status: data.status as WhatsAppState['status'], confirmEnabled: !!data.confirm_enabled } : null
+      const { data } = await supabase.from('clinic_whatsapp').select('status, confirm_enabled, lembrete_enabled, aniversario_enabled').eq('clinic_id', clinicId).maybeSingle()
+      return data ? { status: data.status as WhatsAppState['status'], confirmEnabled: !!(data.confirm_enabled || data.lembrete_enabled || data.aniversario_enabled) } : null
     },
     enabled: !!clinicId,
     staleTime: 2 * 60 * 1000,

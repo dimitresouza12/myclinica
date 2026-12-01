@@ -69,7 +69,7 @@ export function computeCloseDecision(evolutionState: EvolutionState | null): Clo
   return { action: 'wait' }
 }
 
-const SETTINGS_COLS = 'confirm_enabled, confirm_mode, vespera_send_time, no_dia_hours_before, send_window_start, send_window_end, late_booking_policy, timezone, message_template, reply_yes_text, reply_no_text'
+const SETTINGS_COLS = 'confirm_enabled, confirm_mode, lembrete_enabled, lembrete_template, aniversario_enabled, aniversario_send_time, aniversario_template, vespera_send_time, no_dia_hours_before, send_window_start, send_window_end, late_booking_policy, timezone, message_template, reply_yes_text, reply_no_text'
 
 async function loadRow(clinicId: string): Promise<Row | null> {
   const { data } = await getAdminClient().from('clinic_whatsapp').select(COLS).eq('clinic_id', clinicId).maybeSingle()
@@ -291,12 +291,12 @@ export async function loadSettings(clinicId: string): Promise<WhatsAppSettings> 
   return data ? rowToSettings(data as SettingsRow) : DEFAULT_SETTINGS
 }
 
-/** Grava a configuração já validada. Ligar a confirmação exige WhatsApp conectado. */
+/** Grava a configuração já validada. Ligar qualquer envio automático exige WhatsApp conectado. */
 export async function saveSettings(clinicId: string, s: WhatsAppSettings): Promise<{ ok: true } | { ok: false; error: string; status: number }> {
-  if (s.confirmEnabled) {
+  if (s.confirmEnabled || s.lembreteEnabled || s.aniversarioEnabled) {
     const c = await getConnection(clinicId)
     if (c.status !== 'conectado') {
-      return { ok: false, status: 409, error: 'Conecte o WhatsApp da clínica antes de ligar a confirmação automática.' }
+      return { ok: false, status: 409, error: 'Conecte o WhatsApp da clínica antes de ligar os envios automáticos.' }
     }
   }
   await ensureRow(clinicId)

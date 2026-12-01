@@ -70,3 +70,12 @@ export function renderMessage(template: string, v: MessageVars, opts: { askReply
   const body = template.replace(/\{(\w+)\}/g, (whole, key: string) => (key in map ? map[key] : whole))
   return opts.askReply ? `${body}\n\n${REPLY_INSTRUCTION}` : body
 }
+
+/**
+ * Texto de aniversário: só {paciente} (primeiro nome) e {clinica}; qualquer outra variável fica como está.
+ * Não pede resposta: quem responde cai na conversa normal da recepção.
+ */
+export function renderBirthdayMessage(template: string, v: { paciente: string; clinica: string }): string {
+  const map: Record<string, string> = { paciente: firstName(v.paciente), clinica: v.clinica }
+  return template.replace(/\{(\w+)\}/g, (whole, key: string) => (key in map ? map[key] : whole))
+}

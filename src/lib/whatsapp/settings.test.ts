@@ -76,3 +76,53 @@ describe('rowToSettings / settingsToRow', () => {
     expect(settingsToRow(rowToSettings(row)).vespera_send_time).toBe('18:00')
   })
 })
+
+describe('lembrete e aniversário', () => {
+  it('tudo nasce desligado nos padrões', () => {
+    expect(DEFAULT_SETTINGS).toMatchObject({ confirmEnabled: false, lembreteEnabled: false, aniversarioEnabled: false })
+  })
+
+  it('"ambos" (tela antiga) vira confirmação na véspera + lembrete ligado', () => {
+    const r = ok({ confirmEnabled: true, confirmMode: 'ambos' })
+    expect(r.ok && r.value).toMatchObject({ confirmMode: 'vespera', lembreteEnabled: true })
+  })
+
+  it('"ambos" com a confirmação desligada não liga o lembrete', () => {
+    const r = ok({ confirmEnabled: false, confirmMode: 'ambos' })
+    expect(r.ok && r.value.lembreteEnabled).toBe(false)
+  })
+
+  it('confirmação no dia junto com lembrete é recusada (duas mensagens na mesma hora)', () => {
+    expect(ok({ confirmEnabled: true, confirmMode: 'no_dia', lembreteEnabled: true }).ok).toBe(false)
+    expect(ok({ confirmEnabled: false, confirmMode: 'no_dia', lembreteEnabled: true }).ok).toBe(true)
+    expect(ok({ confirmEnabled: true, confirmMode: 'no_dia', lembreteEnabled: false }).ok).toBe(true)
+  })
+
+  it.each([
+    ['lembreteEnabled não booleano', { lembreteEnabled: 'sim' }],
+    ['aniversarioEnabled ausente', { aniversarioEnabled: undefined }],
+    ['horário do aniversário mal formado', { aniversarioSendTime: '9h' }],
+    ['aniversário ligado com horário antes da janela', { aniversarioEnabled: true, windowStart: '08:00', aniversarioSendTime: '07:30' }],
+    ['aniversário ligado com horário depois da janela', { aniversarioEnabled: true, windowEnd: '20:00', aniversarioSendTime: '20:30' }],
+    ['texto do lembrete vazio', { lembreteTemplate: '  ' }],
+    ['texto do lembrete com variável inexistente', { lembreteTemplate: 'Oi {nome}' }],
+    ['texto do aniversário com variável de consulta', { aniversarioTemplate: 'Parabéns {paciente}, consulta {hora}' }],
+    ['texto do aniversário longo demais', { aniversarioTemplate: 'a'.repeat(MAX_TEMPLATE + 1) }],
+  ])('rejeita %s', (_nome, over) => {
+    expect(ok(over).ok).toBe(false)
+  })
+
+  it('horário de aniversário fora da janela é aceito com o aniversário desligado', () => {
+    expect(ok({ aniversarioEnabled: false, aniversarioSendTime: '03:00' }).ok).toBe(true)
+  })
+
+  it('ida e volta com a tabela, e linha antiga em "ambos" é lida como véspera + lembrete', () => {
+    const v = ok({ lembreteEnabled: true, aniversarioEnabled: true, aniversarioSendTime: '10:30' })
+    if (!v.ok) throw new Error(v.error)
+    const row = settingsToRow(v.value)
+    expect(row).toMatchObject({ lembrete_enabled: true, aniversario_enabled: true, aniversario_send_time: '10:30' })
+    expect(rowToSettings({ ...row, aniversario_send_time: '10:30:00' })).toEqual(v.value)
+    const legacy = rowToSettings({ ...settingsToRow(DEFAULT_SETTINGS), confirm_enabled: true, confirm_mode: 'ambos', lembrete_enabled: false })
+    expect(legacy).toMatchObject({ confirmMode: 'vespera', lembreteEnabled: true })
+  })
+})

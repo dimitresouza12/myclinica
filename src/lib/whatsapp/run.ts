@@ -13,16 +13,17 @@ import { getAdminClient } from '@/lib/supabaseAdmin'
 import { demoClinicIds, isDemoClinic, DEMO_SEND_BLOCKED_MESSAGE } from '@/lib/demoGuard'
 import { checkNumbers, sendText, EvolutionError } from './evolution'
 import { phoneKey, phoneKeys, whatsappCandidates } from './phone'
-import { renderMessage } from './message'
+import { renderMessage, renderBirthdayMessage } from './message'
 import { recordOutgoing } from './conversations'
 import {
-  plannedSends, decideSend, lookaheadLimit,
+  plannedSends, decideSend, lookaheadLimit, effectiveMode, isInsideWindow, zonedParts, zonedTimeToUtc, parseHHMM,
   type SendSettings, type ConfirmKind, type SkipReason,
 } from './window'
 import { isRetryable, sendGapMs, MAX_CONSECUTIVE_FAILURES, RETRYABLE_ERROR } from './safety'
 import { sendingGate, type Gate } from './sendGate'
 import { automacaoGerenciadaIds } from '@/lib/automacao/gerenciada'
 import { optedOutKeySet, OptoutReadError, isMissingRelation } from '@/lib/automacao/optout'
+import { birthdayMatches } from '@/lib/automacao/operacoes'
 
 const MAX_SENDS_PER_CLINIC_PER_RUN = 10
 const RUN_BUDGET_MS = 4 * 60_000
@@ -33,7 +34,13 @@ const CLINIC_CONCURRENCY = 5
 interface WaRow {
   clinic_id: string
   instance_name: string
-  confirm_mode: SendSettings['mode']
+  confirm_enabled: boolean
+  confirm_mode: 'vespera' | 'no_dia' | 'ambos'
+  lembrete_enabled: boolean
+  lembrete_template: string
+  aniversario_enabled: boolean
+  aniversario_send_time: string
+  aniversario_template: string
   vespera_send_time: string
   no_dia_hours_before: number
   send_window_start: string
@@ -75,9 +82,15 @@ export interface RunResult {
 
 const hhmm = (t: string) => t.slice(0, 5)
 
+const WA_COLS = 'clinic_id, instance_name, confirm_enabled, confirm_mode, lembrete_enabled, lembrete_template, aniversario_enabled, aniversario_send_time, aniversario_template, vespera_send_time, no_dia_hours_before, send_window_start, send_window_end, late_booking_policy, timezone, message_template'
+
+/** Texto de cada tipo: a confirmação e o lembrete têm o próprio modelo. */
+const templateFor = (wa: WaRow, kind: ConfirmKind) => (kind === 'lembrete' ? wa.lembrete_template : wa.message_template)
+
 function settingsFrom(r: WaRow): SendSettings {
   return {
-    mode: r.confirm_mode,
+    // nenhum interruptor de consulta ligado: o modo não é usado (a rotina nem lê as consultas)
+    mode: effectiveMode(r.confirm_enabled, r.confirm_mode, r.lembrete_enabled) ?? 'vespera',
     vesperaSendTime: hhmm(r.vespera_send_time),
     noDiaHoursBefore: r.no_dia_hours_before,
     windowStart: hhmm(r.send_window_start),
@@ -115,14 +128,14 @@ export async function runConfirmations(opts: RunOptions = {}): Promise<RunResult
 
   const { data: waRows } = await admin
     .from('clinic_whatsapp')
-    .select('clinic_id, instance_name, confirm_mode, vespera_send_time, no_dia_hours_before, send_window_start, send_window_end, late_booking_policy, timezone, message_template')
-    .eq('confirm_enabled', true)
+    .select(WA_COLS)
     .eq('status', 'conectado')
 
   // Algumas clínicas por vez: com o intervalo entre envios, uma fila única deixaria as
   // últimas da lista sem tempo na rodada.
   // Clínica de demonstração nunca envia mensagem real, mesmo que o WhatsApp esteja conectado.
-  const allRows = (waRows ?? []) as WaRow[]
+  // algum envio automático ligado: confirmação, lembrete ou aniversário
+  const allRows = ((waRows ?? []) as WaRow[]).filter(r => r.confirm_enabled || r.lembrete_enabled || r.aniversario_enabled)
   const allIds = allRows.map(r => r.clinic_id)
   const demoIds = await demoClinicIds(allIds)
   // Clínica com a automação do n8n ligada: as confirmações saem por lá. Rodar as duas mandaria
@@ -134,7 +147,10 @@ export async function runConfirmations(opts: RunOptions = {}): Promise<RunResult
   const worker = async () => {
     for (let wa = queue.shift(); wa; wa = queue.shift()) {
       if (Date.now() - started > RUN_BUDGET_MS) break
-      clinics.push(await runClinic(wa, now, dryRun, started))
+      const result = await runClinic(wa, now, dryRun, started)
+      // aniversário é independente das consultas: roda mesmo sem nenhuma consulta na janela
+      if (wa.aniversario_enabled) await runBirthdays(wa, result, now, dryRun, started)
+      clinics.push(result)
     }
   }
   await Promise.all(Array.from({ length: Math.min(CLINIC_CONCURRENCY, queue.length) }, worker))
@@ -147,6 +163,9 @@ async function runClinic(wa: WaRow, now: Date, dryRun: boolean, started: number)
   const s = settingsFrom(wa)
   const result: ClinicRunResult = { clinicId: wa.clinic_id, planned: 0, sent: 0, skipped: {}, failed: 0 }
   const skip = (k: keyof ClinicRunResult['skipped']) => { result.skipped[k] = (result.skipped[k] ?? 0) + 1 }
+
+  // só aniversário ligado: nada a fazer com as consultas
+  if (!effectiveMode(wa.confirm_enabled, wa.confirm_mode, wa.lembrete_enabled)) return result
 
   const { data: clinic } = await admin.from('clinics').select('name').eq('id', wa.clinic_id).maybeSingle()
   const clinicName = (clinic?.name as string | undefined) ?? 'clínica'
@@ -318,7 +337,7 @@ async function deliver(
     if (!found) { await close({ status: 'falhou', error: 'sem_whatsapp' }); return 'sem_whatsapp' }
     const to = found.jid?.split('@')[0] ?? found.number
 
-    const text = renderMessage(wa.message_template, {
+    const text = renderMessage(templateFor(wa, kind), {
       paciente: a.patients?.name ?? '',
       clinica: clinicName,
       profissional: a.professionals?.name ?? null,
@@ -355,15 +374,174 @@ async function deliver(
       // e tem histórico, então fica registrada como não enviada em vez de sumir
       if (onDisconnected === 'apagar') await release()
       else await close({ status: 'falhou', error: 'whatsapp_desconectado' })
-      await admin.from('clinic_whatsapp')
-        .update({ status: 'desconectado', phone_number: null, connected_at: null, status_changed_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-        .eq('clinic_id', wa.clinic_id)
+      await markDisconnected(wa.clinic_id)
       return 'desconectada'
     }
     if (isTransient(e)) {
       await close({ status: 'falhou', error: RETRYABLE_ERROR })
       return 'adiada'
     }
+    await close({ status: 'falhou', error: e instanceof Error ? e.message.slice(0, 200) : 'erro' })
+    return 'falhou'
+  }
+}
+
+async function markDisconnected(clinicId: string) {
+  await getAdminClient().from('clinic_whatsapp')
+    .update({ status: 'desconectado', phone_number: null, connected_at: null, status_changed_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+    .eq('clinic_id', clinicId)
+}
+
+// ── aniversário ──────────────────────────────────────────────────────────────
+
+interface BirthdayPatient { id: string; name: string; phone: string | null; birth_date: string }
+interface BirthdayRow { id: string; patient_id: string; status: string; error: string | null; updated_at: string }
+
+/**
+ * Mensagem de aniversário do dia: depois do horário escolhido pela clínica, dentro do horário
+ * permitido, uma vez por paciente por ano (UNIQUE em aniversario_envios). Segue as mesmas proteções
+ * das confirmações: pausa por falhas, aquecimento, quem escreveu PARAR não recebe e intervalo entre envios.
+ * Quem faz aniversário e não tem telefone válido ou WhatsApp fica registrado como falha, sem nova tentativa.
+ */
+async function runBirthdays(wa: WaRow, result: ClinicRunResult, now: Date, dryRun: boolean, started: number): Promise<void> {
+  const admin = getAdminClient()
+  const s = settingsFrom(wa)
+  const skip = (k: keyof ClinicRunResult['skipped']) => { result.skipped[k] = (result.skipped[k] ?? 0) + 1 }
+
+  const local = zonedParts(now, wa.timezone)
+  const at = parseHHMM(hhmm(wa.aniversario_send_time))
+  if (now < zonedTimeToUtc(local.y, local.m, local.d, at.h, at.min, wa.timezone)) return
+  if (!isInsideWindow(now, s)) return
+
+  const { data: pats, error } = await admin
+    .from('patients')
+    .select('id, name, phone, birth_date')
+    .eq('clinic_id', wa.clinic_id)
+    .eq('is_active', true)
+    .not('birth_date', 'is', null)
+    .not('phone', 'is', null)
+    .limit(20000)
+  if (error) { console.error('[whatsapp/run] aniversário: não foi possível ler os pacientes'); return }
+  const today = ((pats ?? []) as BirthdayPatient[])
+    .filter(p => birthdayMatches(p.birth_date, { y: local.y, m: local.m, d: local.d }))
+  if (today.length === 0) return
+
+  const { data: existing } = await admin
+    .from('aniversario_envios')
+    .select('id, patient_id, status, error, updated_at')
+    .eq('clinic_id', wa.clinic_id)
+    .eq('ano', local.y)
+    .in('patient_id', today.map(p => p.id))
+  const prevByPatient = new Map(((existing ?? []) as BirthdayRow[]).map(r => [r.patient_id, r]))
+
+  // PARAR vale também para aniversário. Falha de leitura é falha FECHADA, como nas confirmações.
+  let optedOut = new Set<string>()
+  try {
+    optedOut = await optedOutKeySet(wa.clinic_id, today.flatMap(p => phoneKeys(p.phone)))
+  } catch (e) {
+    if (e instanceof OptoutReadError && isMissingRelation(e.code)) {
+      console.warn('[whatsapp/run] whatsapp_optout ainda não existe; aniversário segue sem a conferência de PARAR')
+    } else {
+      console.error('[whatsapp/run] aniversário: não foi possível conferir whatsapp_optout; pulado nesta rodada')
+      result.skipped.optout_indisponivel = (result.skipped.optout_indisponivel ?? 0) + today.length
+      return
+    }
+  }
+
+  const { data: clinic } = await admin.from('clinics').select('name').eq('id', wa.clinic_id).maybeSingle()
+  const clinicName = (clinic?.name as string | undefined) ?? 'clínica'
+
+  let gate: Gate | null = null
+  let sentThisRun = result.sent
+  let consecutiveFailures = 0
+
+  for (const p of today) {
+    if (phoneKeys(p.phone).some(k => optedOut.has(k))) { skip('opt_out'); continue }
+    const prev = prevByPatient.get(p.id)
+    if (prev && !isRetryable(prev, now)) { skip('ja_enviada'); continue }
+
+    result.planned++
+    gate ??= await sendingGate(wa, s, now)
+    if (gate.paused) { result.paused = true; skip('pausada'); continue }
+    if (gate.allowance <= 0) { skip('aquecimento'); continue }
+    if (sentThisRun >= MAX_SENDS_PER_CLINIC_PER_RUN || Date.now() - started > RUN_BUDGET_MS) { skip('limite_da_rodada'); continue }
+    if (dryRun) continue
+
+    const outcome = await sendBirthday(wa, p, local.y, clinicName, prev?.id ?? null)
+    if (outcome === 'enviada') {
+      result.sent++; sentThisRun++; gate.allowance--; consecutiveFailures = 0
+      await sleep(sendGapMs())
+    } else if (outcome === 'sem_telefone' || outcome === 'sem_whatsapp') { result.failed++; skip(outcome) }
+    else if (outcome === 'falhou' || outcome === 'adiada') {
+      result.failed++
+      if (++consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) { skip('muitas_falhas'); break }
+    }
+    else if (outcome === 'desconectada') { skip('desconectada'); break }
+  }
+
+  if (gate && Number.isFinite(gate.limit)) result.warmup = { limit: gate.limit, sentToday: gate.sentToday }
+}
+
+async function sendBirthday(wa: WaRow, p: BirthdayPatient, ano: number, clinicName: string, retryId: string | null): Promise<SendOutcome> {
+  const admin = getAdminClient()
+
+  let id: string | undefined
+  if (retryId) {
+    const { data: claimed } = await admin
+      .from('aniversario_envios')
+      .update({ status: 'enviando', error: null, updated_at: new Date().toISOString() })
+      .eq('id', retryId)
+      .eq('status', 'falhou')
+      .eq('error', RETRYABLE_ERROR)
+      .select('id')
+    id = claimed?.[0]?.id as string | undefined
+  } else {
+    // reserva o envio (a UNIQUE decide quem ganha)
+    const { data: reserved } = await admin
+      .from('aniversario_envios')
+      .upsert({ clinic_id: wa.clinic_id, patient_id: p.id, ano, status: 'enviando' }, { onConflict: 'clinic_id,patient_id,ano', ignoreDuplicates: true })
+      .select('id')
+    id = reserved?.[0]?.id as string | undefined
+  }
+  if (!id) return 'duplicada'
+
+  const close = (patch: Record<string, unknown>) =>
+    admin.from('aniversario_envios').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', id)
+
+  try {
+    const candidates = whatsappCandidates(p.phone)
+    if (candidates.length === 0) { await close({ status: 'falhou', error: 'telefone_invalido' }); return 'sem_telefone' }
+
+    const found = (await checkNumbers(wa.instance_name, candidates)).find(c => c.exists)
+    if (!found) { await close({ status: 'falhou', error: 'sem_whatsapp' }); return 'sem_whatsapp' }
+    const to = found.jid?.split('@')[0] ?? found.number
+
+    const text = renderBirthdayMessage(wa.aniversario_template, { paciente: p.name, clinica: clinicName })
+    const sent = await sendText(wa.instance_name, to, text)
+
+    try {
+      await recordOutgoing({ clinicId: wa.clinic_id, jid: found.jid ?? `${to}@s.whatsapp.net`, text, providerMessageId: sent.messageId, origin: 'automatico' })
+    } catch (e) {
+      console.warn('[whatsapp] não foi possível registrar a mensagem na conversa', e instanceof Error ? e.message : e)
+    }
+
+    await close({
+      status: 'enviado',
+      to_jid: found.jid ?? `${to}@s.whatsapp.net`,
+      phone_key: phoneKey(p.phone),
+      provider_message_id: sent.messageId,
+      sent_at: new Date().toISOString(),
+      error: null,
+    })
+    return 'enviada'
+  } catch (e) {
+    if (e instanceof EvolutionError && e.status === 404) {
+      // clínica desconectada: libera a reserva (volta a ser enviável ao reconectar)
+      await admin.from('aniversario_envios').delete().eq('id', id)
+      await markDisconnected(wa.clinic_id)
+      return 'desconectada'
+    }
+    if (isTransient(e)) { await close({ status: 'falhou', error: RETRYABLE_ERROR }); return 'adiada' }
     await close({ status: 'falhou', error: e instanceof Error ? e.message.slice(0, 200) : 'erro' })
     return 'falhou'
   }
@@ -385,7 +563,7 @@ export async function sendConfirmationNow(clinicId: string, appointmentId: strin
 
   const { data: waRaw } = await admin
     .from('clinic_whatsapp')
-    .select('clinic_id, instance_name, status, confirm_mode, vespera_send_time, no_dia_hours_before, send_window_start, send_window_end, late_booking_policy, timezone, message_template')
+    .select(`${WA_COLS}, status`)
     .eq('clinic_id', clinicId)
     .maybeSingle()
   const wa = waRaw as (WaRow & { status: string }) | null

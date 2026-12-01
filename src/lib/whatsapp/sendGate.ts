@@ -49,7 +49,7 @@ export async function sendingGate(
   const admin = getAdminClient()
   const sinceFailures = new Date(now.getTime() - PAUSE_WINDOW_MS).toISOString()
 
-  const [failuresRes, activityRes, autoFailuresRes] = await Promise.all([
+  const [failuresRes, activityRes, autoFailuresRes, birthdayFailuresRes] = await Promise.all([
     admin.from('appointment_confirmations')
       .select('error, updated_at')
       .eq('clinic_id', wa.clinic_id)
@@ -71,10 +71,17 @@ export async function sendingGate(
           .not('chave_idempotencia', 'like', `${TEST_KEY_PREFIX}%`)
           .gte('atualizado_em', sinceFailures)
       : Promise.resolve({ data: [] as { erro: string | null; atualizado_em: string }[] }),
+    // mensagens de aniversário (rotina embutida): falhas pausam o número como as das consultas
+    admin.from('aniversario_envios')
+      .select('error, updated_at')
+      .eq('clinic_id', wa.clinic_id)
+      .eq('status', 'falhou')
+      .gte('updated_at', sinceFailures),
   ])
 
   const failures: FailureRow[] = [
     ...((failuresRes.data ?? []) as FailureRow[]),
+    ...((birthdayFailuresRes.data ?? []) as FailureRow[]),
     ...((autoFailuresRes.data ?? []) as { erro: string | null; atualizado_em: string }[])
       .map(r => ({ error: r.erro, updated_at: r.atualizado_em })),
   ]
@@ -91,7 +98,12 @@ export async function sendingGate(
     .select('id', { count: 'exact', head: true })
     .eq('clinic_id', wa.clinic_id)
     .gte('sent_at', dayStart)
-  let sentToday = count ?? 0
+  // aniversários enviados hoje também gastam a cota do aquecimento
+  const { count: birthdayCount } = await admin.from('aniversario_envios')
+    .select('id', { count: 'exact', head: true })
+    .eq('clinic_id', wa.clinic_id)
+    .gte('sent_at', dayStart)
+  let sentToday = (count ?? 0) + (birthdayCount ?? 0)
 
   if (opts.includeAutomacao) {
     const { count: autoCount } = await admin.from('automacao_envios')

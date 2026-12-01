@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  zonedTimeToUtc, isInsideWindow, adjustToWindow, plannedSends, decideSend,
+  zonedTimeToUtc, isInsideWindow, adjustToWindow, plannedSends, decideSend, effectiveMode,
   MIN_LEAD_MINUTES, type SendSettings,
 } from './window'
 
@@ -169,5 +169,24 @@ describe('adjustToWindow', () => {
   it('dentro da janela não mexe', () => {
     const ideal = br('2026-10-13T12:00:00')
     expect(adjustToWindow(ideal, br('2026-10-13T16:00:00'), base).getTime()).toBe(ideal.getTime())
+  })
+})
+
+describe('effectiveMode e modo "só lembrete"', () => {
+  it('combina os interruptores de confirmação e lembrete', () => {
+    expect(effectiveMode(false, 'vespera', false)).toBeNull()
+    expect(effectiveMode(true, 'vespera', false)).toBe('vespera')
+    expect(effectiveMode(true, 'no_dia', false)).toBe('no_dia')
+    expect(effectiveMode(false, 'no_dia', true)).toBe('lembrete')
+    expect(effectiveMode(true, 'vespera', true)).toBe('ambos')
+    // 'ambos' antigo sem lembrete ligado vira só véspera
+    expect(effectiveMode(true, 'ambos', false)).toBe('vespera')
+  })
+
+  it('só lembrete: um único envio do tipo lembrete, horas antes da consulta', () => {
+    const planned = plannedSends(br('2026-11-17T15:00'), { ...base, mode: 'lembrete', noDiaHoursBefore: 3 })
+    expect(planned).toHaveLength(1)
+    expect(planned[0].kind).toBe('lembrete')
+    expect(planned[0].at).toEqual(br('2026-11-17T12:00'))
   })
 })

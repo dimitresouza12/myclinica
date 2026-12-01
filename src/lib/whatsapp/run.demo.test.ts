@@ -5,7 +5,7 @@ const state = vi.hoisted(() => ({ demoIds: new Set<string>(), calls: [] as strin
 
 vi.mock('@/lib/supabaseAdmin', () => {
   const base = {
-    instance_name: 'i', confirm_mode: 'ambos', vespera_send_time: '18:00:00', no_dia_hours_before: 3,
+    instance_name: 'i', confirm_enabled: true, confirm_mode: 'vespera', lembrete_enabled: true, vespera_send_time: '18:00:00', no_dia_hours_before: 3,
     send_window_start: '08:00:00', send_window_end: '20:00:00', late_booking_policy: 'imediato', timezone: 'America/Fortaleza', message_template: 'x',
   }
   const rows = [{ clinic_id: 'demo', ...base }, { clinic_id: 'real', ...base }]

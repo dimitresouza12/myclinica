@@ -7,6 +7,8 @@ interface WaRow {
   clinic_id: string
   status: 'desconectado' | 'aguardando_qr' | 'conectado'
   confirm_enabled: boolean
+  lembrete_enabled: boolean
+  aniversario_enabled: boolean
   status_changed_at: string
   clinics: { name: string } | null
 }
@@ -29,7 +31,7 @@ export function AdminWhatsApp() {
     let alive = true
     const since = new Date(Date.now() - 7 * DAY).toISOString()
     Promise.all([
-      supabase.from('clinic_whatsapp').select('clinic_id, status, confirm_enabled, status_changed_at, clinics(name)').order('status_changed_at', { ascending: false }),
+      supabase.from('clinic_whatsapp').select('clinic_id, status, confirm_enabled, lembrete_enabled, aniversario_enabled, status_changed_at, clinics(name)').order('status_changed_at', { ascending: false }),
       supabase.from('appointment_confirmations').select('clinic_id, kind, status').gte('created_at', since).limit(20000),
     ]).then(([w, c]) => {
       if (!alive) return
@@ -56,7 +58,7 @@ export function AdminWhatsApp() {
   // Várias clínicas que usam a confirmação caindo na mesma hora = sinal de problema na Evolution,
   // não de problema de uma clínica.
   const droppedRecently = wa.filter(r =>
-    r.confirm_enabled && r.status === 'desconectado' && now - new Date(r.status_changed_at).getTime() < HOUR,
+    (r.confirm_enabled || r.lembrete_enabled || r.aniversario_enabled) && r.status === 'desconectado' && now - new Date(r.status_changed_at).getTime() < HOUR,
   ).length
 
   return (
@@ -70,7 +72,7 @@ export function AdminWhatsApp() {
       <div className={`${styles.richTable} resp-table-wrap`}>
         <table className={`${styles.table} resp-table`}>
           <thead>
-            <tr><th>Clínica</th><th>Conexão</th><th>Confirmação</th><th>Enviadas (7 dias)</th><th>Confirmaram</th><th>Pediram remarcar</th><th>Falhas</th></tr>
+            <tr><th>Clínica</th><th>Conexão</th><th>Envios automáticos</th><th>Enviadas (7 dias)</th><th>Confirmaram</th><th>Pediram remarcar</th><th>Falhas</th></tr>
           </thead>
           <tbody>
             {wa.length === 0 ? (
@@ -82,7 +84,7 @@ export function AdminWhatsApp() {
                 <tr key={r.clinic_id}>
                   <td data-label="Clínica">{r.clinics?.name ?? '—'}</td>
                   <td data-label="Conexão">{STATUS_TEXT[r.status]}</td>
-                  <td data-label="Confirmação">{r.confirm_enabled ? 'Ligada' : 'Desligada'}</td>
+                  <td data-label="Envios automáticos">{[r.confirm_enabled && 'Confirmação', r.lembrete_enabled && 'Lembrete', r.aniversario_enabled && 'Aniversário'].filter(Boolean).join(', ') || 'Desligados'}</td>
                   <td data-label="Enviadas (7 dias)">{c.sent}</td>
                   <td data-label="Confirmaram">{c.confirmed}{rate}</td>
                   <td data-label="Pediram remarcar">{c.asked}</td>

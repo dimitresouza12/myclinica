@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { renderMessage, formatDateLabel, formatTimeLabel, REPLY_INSTRUCTION } from './message'
+import { renderMessage, renderBirthdayMessage, formatDateLabel, formatTimeLabel, REPLY_INSTRUCTION } from './message'
 
 const TZ = 'America/Sao_Paulo'
 const br = (iso: string) => new Date(`${iso}-03:00`)
@@ -72,5 +72,17 @@ describe('renderMessage', () => {
   it('a instrução fixa vem mesmo se a clínica apagar tudo do modelo', () => {
     const txt = renderMessage('', v, { askReply: true })
     expect(txt.endsWith(REPLY_INSTRUCTION)).toBe(true)
+  })
+})
+
+describe('renderBirthdayMessage', () => {
+  it('troca {paciente} pelo primeiro nome e {clinica}; não pede resposta', () => {
+    const t = renderBirthdayMessage('Parabéns, {paciente}! Da {clinica}.', { paciente: 'Maria da Silva', clinica: 'Clínica Sol' })
+    expect(t).toBe('Parabéns, Maria! Da Clínica Sol.')
+    expect(t).not.toContain('Responda')
+  })
+
+  it('variável de consulta não existe no aniversário e fica como digitada', () => {
+    expect(renderBirthdayMessage('Oi {paciente}, {hora}', { paciente: 'Ana', clinica: 'X' })).toBe('Oi Ana, {hora}')
   })
 })
