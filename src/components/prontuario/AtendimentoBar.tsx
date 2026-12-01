@@ -5,7 +5,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuthStore } from '@/store/auth'
 import { usePermissions } from '@/hooks/usePermissions'
 import { useAtendimentoSchema } from '@/hooks/useAtendimentoSchema'
-import { isAdmin } from '@/lib/professionalScope'
+import { isAdmin, myScopedProfessionalId } from '@/lib/professionalScope'
 import { brasilDayRange, hojeBrasil } from '@/lib/brasilDate'
 import { runFlowAction } from '@/lib/atendimento/api'
 import { finishAttendance } from '@/lib/atendimento/finish'
@@ -51,6 +51,8 @@ export function AtendimentoBar({ patientId, clinicId, onRunningChange }: Props) 
 
   // quem opera o atendimento é o profissional (ou o administrador); a recepção usa a fila da Agenda
   const myProfessionalId = user?.professionalId ?? null
+  // o administrador vê as consultas de hoje de todos os profissionais (mesmo se ele também atende); o profissional, só as dele
+  const scopedProfessionalId = myScopedProfessionalId(user)
   const enabled = canEdit && (!!myProfessionalId || isAdmin(user))
 
   const load = useCallback(async () => {
@@ -65,12 +67,12 @@ export function AtendimentoBar({ patientId, clinicId, onRunningChange }: Props) 
       .gte('scheduled_at', range.start)
       .lte('scheduled_at', range.end)
       .order('scheduled_at', { ascending: true })
-    if (myProfessionalId) q = q.eq('professional_id', myProfessionalId)
+    if (scopedProfessionalId) q = q.eq('professional_id', scopedProfessionalId)
     const { data, error } = await q
     if (error) { setLoadError(true); return }
     setLoadError(false)
     setRows((data ?? []) as unknown as Row[])
-  }, [clinicId, patientId, myProfessionalId])
+  }, [clinicId, patientId, scopedProfessionalId])
 
   useEffect(() => {
     if (!available || !enabled) return
@@ -161,6 +163,8 @@ export function AtendimentoBar({ patientId, clinicId, onRunningChange }: Props) 
   if (rows === null) return loadError ? <p className={styles.note}>Não foi possível carregar o atendimento de hoje.</p> : null
 
   const nowDate = new Date(now)
+  // com o administrador vendo todos, mostrar de quem é a consulta evita iniciar a errada
+  const withProfessional = (r: Row) => (!scopedProfessionalId && r.professionals?.name ? ` · ${r.professionals.name}` : '')
 
   if (running) {
     return (
@@ -214,7 +218,7 @@ export function AtendimentoBar({ patientId, clinicId, onRunningChange }: Props) 
             ? `Paciente aguardando${waitingFor !== null ? ` há ${formatMinutes(waitingFor)}` : ''}`
             : `Consulta às ${formatBrasilTime(selected?.scheduled_at)}`}
         </span>
-        <span className={styles.sub}>{selected?.procedure_name ?? 'Consulta'}{selected?.called_at ? ` · chamado às ${formatBrasilTime(selected.called_at)}` : ''}</span>
+        <span className={styles.sub}>{selected?.procedure_name ?? 'Consulta'}{selected ? withProfessional(selected) : ''}{selected?.called_at ? ` · chamado às ${formatBrasilTime(selected.called_at)}` : ''}</span>
       </div>
       {candidates.length > 1 && selected && (
         <SelectMenu
@@ -224,7 +228,7 @@ export function AtendimentoBar({ patientId, clinicId, onRunningChange }: Props) 
           onChange={setChosen}
           options={candidates.map(c => ({
             value: c.id,
-            label: `${formatBrasilTime(c.scheduled_at)} · ${c.procedure_name ?? 'Consulta'}${stageOf(c) === 'waiting' ? ' (aguardando)' : ''}`,
+            label: `${formatBrasilTime(c.scheduled_at)} · ${c.procedure_name ?? 'Consulta'}${withProfessional(c)}${stageOf(c) === 'waiting' ? ' (aguardando)' : ''}`,
           }))}
         />
       )}
