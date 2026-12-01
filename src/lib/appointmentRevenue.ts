@@ -4,10 +4,13 @@ import { confirmDialog, choiceDialog } from '@/components/ui/ConfirmDialog'
 import { formatCurrency } from '@/lib/utils'
 import { lowBalanceMessage } from '@/lib/agenda/packages'
 import { resolveSessionPackage, unlinkAppointmentFromPackage } from '@/lib/agenda/packagesApi'
+import { revenueParts } from '@/lib/agenda/procedureItems'
+import { fetchAppointmentProcedures } from '@/lib/agenda/procedureItemsApi'
 import type { Appointment } from '@/types'
 
 export type EnsureRevenueResult =
-  | { status: 'created'; recordId: string; partialCredit?: { consumedAmount: number; remainingBalance: number } }
+  // recordIds: todos os lançamentos (agendamento com vários procedimentos lança um por procedimento); recordId é o primeiro
+  | { status: 'created'; recordId: string; recordIds?: string[]; partialCredit?: { consumedAmount: number; remainingBalance: number } }
   | { status: 'existing'; recordId: string }
   | { status: 'covered_by_credit'; consumedAmount: number; remainingBalance: number }
   // a consulta consumiu 1 sessão de um pacote de sessões: a receita foi lançada na venda do pacote, não há nova cobrança
@@ -76,6 +79,7 @@ export async function ensureRevenueForAppointment(clinicId: string, original: Ap
     .select('id')
     .eq('clinic_id', clinicId)
     .eq('appointment_id', appt.id)
+    .limit(1)
     .maybeSingle()
   // Erro na leitura (ex: usuário sem financeiro.can_view via RLS) não pode
   // virar "existing" nem "created" por omissão — precisa avisar em vez de
@@ -102,22 +106,39 @@ export async function ensureRevenueForAppointment(clinicId: string, original: Ap
     if (remainingPrice <= 0) return { status: 'covered_by_credit', consumedAmount, remainingBalance }
   }
 
-  const { data: inserted, error: insErr } = await supabase.from('financial_records').insert([{
+  // um lançamento por procedimento (cada exame tem a sua comissão); agendamento comum lança um só, como sempre
+  const items = await fetchAppointmentProcedures(clinicId, appt.id)
+  let parts = revenueParts(appt, items)
+  if (parts.length === 0) parts = [{ procedure_id: appt.procedure_id ?? null, name: appt.procedure_name ?? '', price: remainingPrice, position: null }]
+  else if (consumedAmount > 0) {
+    // o saldo abate os procedimentos na ordem; o que sobra de cada um vira receita
+    let credit = consumedAmount
+    parts = parts.map(p => {
+      const used = Math.min(credit, p.price)
+      credit -= used
+      return { ...p, price: Math.round((p.price - used) * 100) / 100 }
+    }).filter(p => p.price > 0)
+  }
+  const records = parts.map(p => ({
     clinic_id: clinicId,
     patient_id: appt.patient_id ?? null,
     appointment_id: appt.id,
-    procedure_id: appt.procedure_id ?? null,
+    procedure_id: p.procedure_id,
     professional_id: appt.professional_id ?? null,
-    total_amount: remainingPrice,
+    total_amount: p.price,
     category: 'Procedimento',
     type: 'receita',
     payment_method: null,
-    notes: appt.procedure_name,
-  }]).select('id').single()
-  if (insErr || !inserted) return { status: 'error', errorMessage: insErr?.message ?? 'Falha ao criar a receita.' }
+    notes: p.name || null,
+    // só nos lançamentos de um agendamento com vários procedimentos (migration 20261160); o comum segue sem a coluna
+    ...(p.position != null ? { appointment_item_position: p.position } : {}),
+  }))
+  const { data: inserted, error: insErr } = await supabase.from('financial_records').insert(records).select('id')
+  if (insErr || !inserted || inserted.length === 0) return { status: 'error', errorMessage: insErr?.message ?? 'Falha ao criar a receita.' }
+  const recordIds = inserted.map(r => r.id as string)
   return consumedAmount > 0
-    ? { status: 'created', recordId: inserted.id, partialCredit: { consumedAmount, remainingBalance } }
-    : { status: 'created', recordId: inserted.id }
+    ? { status: 'created', recordId: recordIds[0], recordIds, partialCredit: { consumedAmount, remainingBalance } }
+    : { status: 'created', recordId: recordIds[0], recordIds }
 }
 
 export function notifyRevenuePending(result: EnsureRevenueResult, appt: Appointment) {
@@ -192,7 +213,7 @@ export async function askPaymentForRevenue(clinicId: string, result: EnsureReven
     ],
   })
   if (!method) return false
-  const { error } = await supabase.from('financial_records').update({ payment_method: method }).eq('id', result.recordId).eq('clinic_id', clinicId)
+  const { error } = await supabase.from('financial_records').update({ payment_method: method }).in('id', result.recordIds ?? [result.recordId]).eq('clinic_id', clinicId)
   if (error) {
     showToast('error', 'Não foi possível gravar a forma de pagamento. Defina em Financeiro.', { href: `/financeiro?record=${result.recordId}`, actionLabel: 'Definir pagamento' })
     return false

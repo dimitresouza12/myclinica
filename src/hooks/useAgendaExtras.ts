@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { probeAgendaExtras, type AgendaExtras } from '@/lib/agenda/extrasSchema'
 
-const NONE: AgendaExtras = { series: false, packages: false, meeting: false }
+const NONE: AgendaExtras = { series: false, packages: false, meeting: false, multiProcedures: false }
 
 /** O que o banco já suporta: séries recorrentes e pacotes de sessões. Falso até a migration ser aplicada. */
 export function useAgendaExtras(): AgendaExtras {

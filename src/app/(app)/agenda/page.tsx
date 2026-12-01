@@ -52,6 +52,9 @@ import { Modal } from '@/components/ui/Modal'
 import f from '@/components/ui/modalForm.module.css'
 import { ensureRevenueForAppointment, notifyRevenuePending, askPaymentForRevenue, removeRevenueForAppointment, promptCreditUsage } from '@/lib/appointmentRevenue'
 import { IntegerInput, MoneyInput } from '@/components/ui/NumericInput'
+import { summarizeItems, type ProcedureItem } from '@/lib/agenda/procedureItems'
+import { useAppointmentProcedures } from '@/hooks/useAppointmentProcedures'
+import { fetchAppointmentProcedures, saveAppointmentProcedures } from '@/lib/agenda/procedureItemsApi'
 import { usePageSearch } from '@/store/pageSearch'
 import { useAgendaExtras } from '@/hooks/useAgendaExtras'
 import { usePatientPackages } from '@/hooks/usePatientPackages'
@@ -95,11 +98,13 @@ interface NewAppt {
   package_id: string
   /** link da teleconsulta ('' = sem link); só vai ao banco depois da migration 20261120 */
   meeting_url: string
+  /** procedimentos além do principal (agendamento com vários procedimentos); vazio = agendamento comum */
+  extra_items: ProcedureItem[]
 }
 
 const BLANK: NewAppt = {
   patient_id: '', professional_id: '', procedure_id: '', procedure_name: '', procedure_price: '',
-  scheduled_at: '', duration_minutes: 60, status: 'agendado', notes: '', extra_mode: false, extra_reason: '', package_id: '', meeting_url: '',
+  scheduled_at: '', duration_minutes: 60, status: 'agendado', notes: '', extra_mode: false, extra_reason: '', package_id: '', meeting_url: '', extra_items: [],
 }
 
 /** Selo de pacote de uma consulta: "Sessão 3/10", nome do pacote e o aviso de fim de pacote. */
@@ -301,6 +306,9 @@ function ApptDetailContent({
   const [openedAt] = useState(() => Date.now())
   const [waSending, setWaSending] = useState(false)
   const isDemo = useAuthStore(s => s.clinic?.demoMode === true)
+  const detailClinicId = useAuthStore(s => s.clinic?.id)
+  // agendamento com vários procedimentos: o resumo tem "A + B"; só nesse caso vai buscar a lista
+  const { data: procItems = [] } = useAppointmentProcedures(detailClinicId, appt.id, (appt.procedure_name ?? '').includes(' + '))
   const [waMsg, setWaMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const waLabel = confirmation ? confirmationLabel(confirmation) : null
   const canSendWa =
@@ -396,6 +404,13 @@ function ApptDetailContent({
       <div className={styles.detailBody}>
         <div className={styles.detailInfoGrid}>
           <InfoCard label="Procedimento" value={appt.procedure_name ?? '-'} fullWidth />
+          {procItems.length >= 2 && (
+            <InfoCard
+              label={`${procItems.length} procedimentos`}
+              value={procItems.map(i => `${i.name}${i.price > 0 ? ` — ${formatCurrency(i.price)}` : ''}`).join('\n')}
+              fullWidth
+            />
+          )}
           <InfoCard label="Data e hora" value={fmtWhen(appt.scheduled_at)} fullWidth />
           <InfoCard label="Duração" value={`${appt.duration_minutes ?? 60} min`} />
           {appt.professionals?.name && (
@@ -708,6 +723,8 @@ function AgendaContent() {
   const [showModal, setShowModal] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState<NewAppt>(blankAppt)
+  // procedimentos extras em que se escolheu "Outro (digitar)"
+  const [customExtra, setCustomExtra] = useState<Set<string>>(() => new Set())
   const [saving, setSaving] = useState(false)
   const [syncToGCal, setSyncToGCal] = useState(false)
   const [filterStatus, setFilterStatus] = useState('')
@@ -1459,6 +1476,29 @@ function AgendaContent() {
     setShowBlockModal(true)
   }
 
+  // ── Vários procedimentos no mesmo agendamento ──
+  function addExtraItem() {
+    setForm(prev => {
+      // cada procedimento a mais soma a duração de um (a do primeiro quando ainda não há outros); a soma continua editável
+      const per = prev.extra_items[0]?.duration_minutes ?? (Number(prev.duration_minutes) || 30)
+      const item: ProcedureItem = { key: `x${Date.now()}${prev.extra_items.length}`, procedure_id: null, name: '', price: 0, duration_minutes: per }
+      return { ...prev, extra_items: [...prev.extra_items, item], duration_minutes: (Number(prev.duration_minutes) || 0) + per }
+    })
+  }
+  function changeExtraItem(key: string, patch: Partial<ProcedureItem>) {
+    setForm(prev => ({ ...prev, extra_items: prev.extra_items.map(i => i.key === key ? { ...i, ...patch } : i) }))
+  }
+  function removeExtraItem(key: string) {
+    setForm(prev => {
+      const gone = prev.extra_items.find(i => i.key === key)
+      return {
+        ...prev,
+        extra_items: prev.extra_items.filter(i => i.key !== key),
+        duration_minutes: Math.max(5, (Number(prev.duration_minutes) || 0) - (gone?.duration_minutes ?? 0)),
+      }
+    })
+  }
+
   async function handleSave() {
     if (!canEditAgenda || !clinic) return
     if (!form.patient_id) { setSaveError('Escolha o paciente.'); showToast('error', 'Escolha o paciente.'); return }
@@ -1480,6 +1520,18 @@ function AgendaContent() {
       const patient = patients.find(p => p.id === form.patient_id) ?? patientHits?.rows.find(p => p.id === form.patient_id)
       const existingBefore = editingId ? appointments.find(a => a.id === editingId) : undefined
       const packageId = extras.packages ? (form.package_id || null) : null
+      // vários procedimentos no mesmo agendamento: não vale em série nem em consulta de pacote (a tela já esconde o botão)
+      const multi = extras.multiProcedures && !seriesOn && !packageId && !existingBefore?.series_id && form.extra_items.some(i => i.name.trim() !== '')
+      const extraDuration = form.extra_items.reduce((sum, i) => sum + (i.duration_minutes ?? 0), 0)
+      const mainItem: ProcedureItem = {
+        key: 'main',
+        procedure_id: procId,
+        name: procName ?? '',
+        price: form.procedure_price ? parseFloat(form.procedure_price) || 0 : 0,
+        duration_minutes: Math.max(5, duration - extraDuration),
+      }
+      const allItems: ProcedureItem[] = multi ? [mainItem, ...form.extra_items] : [mainItem]
+      const summary = multi ? summarizeItems(allItems) : null
       // teleconsulta: só valida e envia com a coluna criada (migration 20261120)
       const meeting = extras.meeting ? normalizeMeetingUrl(form.meeting_url) : { ok: true as const, url: null }
       if (!meeting.ok) { setSaveError(meeting.error); return }
@@ -1574,10 +1626,11 @@ function AgendaContent() {
       const payload = {
         patient_id: form.patient_id,
         professional_id: professionalId,
-        procedure_id: procId,
-        procedure_name: procName,
+        // com vários procedimentos o agendamento guarda o resumo: "A + B", soma dos preços e o principal
+        procedure_id: summary ? (summary.principalId ?? procId) : procId,
+        procedure_name: summary ? summary.name : procName,
         // consulta de pacote não tem valor próprio: a venda do pacote já foi lançada
-        procedure_price: packageId ? 0 : (form.procedure_price ? parseFloat(form.procedure_price) : null),
+        procedure_price: packageId ? 0 : summary ? summary.price : (form.procedure_price ? parseFloat(form.procedure_price) : null),
         scheduled_at: scheduledAtISO,
         duration_minutes: duration,
         status: form.status,
@@ -1657,6 +1710,10 @@ function AgendaContent() {
           setSaveError(`Erro ao atualizar: ${updateErr.message}`)
           return
         }
+        if (extras.multiProcedures) {
+          const itemsErr = await saveAppointmentProcedures(clinic.id, editingId, multi ? allItems : [])
+          if (itemsErr) showToast('error', `Os procedimentos não foram salvos: ${itemsErr}`)
+        }
         if (followingPatch) {
           const err = await applyFollowingPatch(clinic.id, followingTargets, followingPatch)
           if (err) showToast('error', err)
@@ -1667,7 +1724,7 @@ function AgendaContent() {
           const token = getGCalToken()
           if (token) {
             const end = new Date(new Date(scheduledAtISO).getTime() + duration * 60000).toISOString()
-            const summary = `${procName || 'Consulta'} — ${patient?.name ?? 'Paciente'}`
+            const summary = `${payload.procedure_name || 'Consulta'} — ${patient?.name ?? 'Paciente'}`
             if (existingAppt?.gcal_event_id) {
               try {
                 await updateGCalEvent(token, existingAppt.gcal_event_id, {
@@ -1693,6 +1750,7 @@ function AgendaContent() {
         const financeChanged = !existingAppt
           || (payload.procedure_price ?? null) !== (existingAppt.procedure_price ?? null)
           || (payload.procedure_id ?? null) !== (existingAppt.procedure_id ?? null)
+          || (payload.procedure_name ?? null) !== (existingAppt.procedure_name ?? null)
           || (payload.patient_id ?? null) !== (existingAppt.patient_id ?? null)
           || (extras.packages && (packageId ?? null) !== (existingAppt.package_id ?? null))
         if (form.status === 'concluido') {
@@ -1718,13 +1776,17 @@ function AgendaContent() {
             : `Erro ao salvar: ${insertErr.message}`)
           return
         }
+        if (multi && inserted) {
+          const itemsErr = await saveAppointmentProcedures(clinic.id, inserted.id, allItems)
+          if (itemsErr) showToast('error', `Os procedimentos não foram salvos: ${itemsErr}`)
+        }
         if (syncToGCal && gcalConnected && inserted) {
           const token = getGCalToken()
           if (token) {
             const end = new Date(new Date(scheduledAtISO).getTime() + duration * 60000).toISOString()
             try {
               const event = await createGCalEvent(token, {
-                summary: `${procName || 'Consulta'} — ${patient?.name ?? 'Paciente'}`,
+                summary: `${payload.procedure_name || 'Consulta'} — ${patient?.name ?? 'Paciente'}`,
                 description: form.notes || undefined,
                 start: scheduledAtISO, end,
               })
@@ -1738,9 +1800,11 @@ function AgendaContent() {
         }
       }
 
+      queryClient.invalidateQueries({ queryKey: ['appointment-procedures', clinic.id] })
       setShowModal(false)
       setForm(blankAppt())
       setEditingId(null)
+      setCustomExtra(new Set())
       loadData()
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err)
@@ -1896,7 +1960,22 @@ function AgendaContent() {
       extra_reason: appt.extra_slot_reason ?? '',
       package_id: appt.package_id ?? '',
       meeting_url: appt.meeting_url ?? '',
+      extra_items: [],
     })
+    // agendamento com vários procedimentos: o primeiro item vira o principal e os outros ficam na lista
+    if (extras.multiProcedures && clinic) {
+      const apptId = appt.id
+      fetchAppointmentProcedures(clinic.id, apptId).then(items => {
+        if (items.length < 2) return
+        setForm(prev => ({
+          ...prev,
+          procedure_id: items[0].procedure_id ?? 'outro',
+          procedure_name: items[0].name,
+          procedure_price: String(items[0].price),
+          extra_items: items.slice(1),
+        }))
+      })
+    }
     setSeries(BLANK_SERIES)
     setSelected(null)
     setShowNewPatient(false)
@@ -3158,6 +3237,64 @@ function AgendaContent() {
                 : <span className={f.hint}>
                     {tabela > 0 ? `Preço de tabela: ${formatCurrency(tabela)}. ` : ''}Pode ajustar só para este atendimento{diferente ? '; o cadastro do procedimento não muda.' : '.'}
                   </span>}
+            </div>
+          )
+        })()}
+
+        {/* ── Mais procedimentos no mesmo atendimento (ex.: dois ultrassons no mesmo dia) ── */}
+        {extras.multiProcedures && canEditAgenda && form.procedure_id !== '' && !seriesOn && !form.package_id
+          && !(editingId && appointments.find(a => a.id === editingId)?.series_id) && (() => {
+          const all: ProcedureItem[] = [
+            { key: 'main', procedure_id: form.procedure_id === 'outro' ? null : form.procedure_id, name: form.procedure_name, price: Number(form.procedure_price) || 0, duration_minutes: null },
+            ...form.extra_items,
+          ]
+          const total = summarizeItems(all)
+          return (
+            <div className={styles.extraProcs}>
+              {form.extra_items.map((it, idx) => (
+                <div key={it.key} className={styles.extraProcRow}>
+                  <div className={f.field}>
+                    <label>Procedimento {idx + 2}</label>
+                    <SelectMenu
+                      variant="field"
+                      ariaLabel={`Procedimento ${idx + 2}`}
+                      value={it.procedure_id ?? (customExtra.has(it.key) || it.name ? 'outro' : '')}
+                      onChange={v => {
+                        const proc = procedures.find(p => p.id === v)
+                        setCustomExtra(prev => { const n = new Set(prev); if (v === 'outro') n.add(it.key); else n.delete(it.key); return n })
+                        changeExtraItem(it.key, proc
+                          ? { procedure_id: proc.id, name: proc.name, price: Number(proc.price) || 0 }
+                          : { procedure_id: null, name: v === 'outro' ? it.name : '', price: v === '' ? 0 : it.price })
+                      }}
+                      options={[
+                        { value: '', label: 'Escolha o procedimento' },
+                        ...procedures.filter(p => p.is_active).map(p => ({ value: p.id, label: `${p.name} — ${formatCurrency(p.price)}` })),
+                        { value: 'outro', label: 'Outro (digitar)' },
+                      ]}
+                    />
+                  </div>
+                  {it.procedure_id === null && (customExtra.has(it.key) || it.name !== '') && (
+                    <div className={f.field}>
+                      <input value={it.name} onChange={e => changeExtraItem(it.key, { name: e.target.value })} placeholder="Nome do procedimento..." autoFocus />
+                    </div>
+                  )}
+                  <div className={f.field}>
+                    <label>Valor (R$)</label>
+                    <MoneyInput value={String(it.price || '')} onChange={v => changeExtraItem(it.key, { price: Number(v) || 0 })} />
+                  </div>
+                  <button type="button" className={`${btn.secondary} ${styles.extraProcRemove}`} onClick={() => removeExtraItem(it.key)} aria-label={`Remover procedimento ${idx + 2}`}>
+                    <Icon name="close" size={14} />Remover
+                  </button>
+                </div>
+              ))}
+              <button type="button" className={btn.secondary} onClick={addExtraItem}>
+                <Icon name="plus" size={14} />Adicionar procedimento
+              </button>
+              {form.extra_items.length > 0 && (
+                <span className={f.hint}>
+                  {total.count} procedimentos, total {formatCurrency(total.price)}. A duração ({form.duration_minutes} min) soma os procedimentos e pode ser ajustada em Mais detalhes. Cada procedimento vira um lançamento no Financeiro ao concluir.
+                </span>
+              )}
             </div>
           )
         })()}

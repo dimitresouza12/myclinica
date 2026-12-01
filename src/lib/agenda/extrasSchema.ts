@@ -9,6 +9,8 @@ export interface AgendaExtras {
   packages: boolean
   /** appointments.meeting_url (migration 20261120_appointments_meeting_url.sql) */
   meeting: boolean
+  /** appointment_procedures (migration 20261159_agenda_varios_procedimentos.sql) */
+  multiProcedures: boolean
 }
 
 /** O erro é "tabela ou coluna não existe" (e não rede ou permissão)? */
@@ -21,7 +23,7 @@ export function isMissingSchemaError(error: { code?: string | null; message?: st
 let cached: AgendaExtras | null = null
 let inflight: Promise<AgendaExtras> | null = null
 
-const NONE: AgendaExtras = { series: false, packages: false, meeting: false }
+const NONE: AgendaExtras = { series: false, packages: false, meeting: false, multiProcedures: false }
 
 async function probeOne(query: PromiseLike<{ error: { code?: string | null; message?: string | null } | null }>): Promise<boolean | null> {
   const { error } = await query
@@ -38,11 +40,12 @@ export function probeAgendaExtras(): Promise<AgendaExtras> {
       probeOne(supabase.from('patient_packages').select('id').limit(1)),
       probeOne(supabase.from('appointments').select('series_id, series_index, package_id').limit(1)),
       probeOne(supabase.from('appointments').select('meeting_url').limit(1)),
+      probeOne(supabase.from('appointment_procedures').select('id').limit(1)),
     ])
-      .then(([seriesTable, packagesTable, apptCols, meetingCol]) => {
+      .then(([seriesTable, packagesTable, apptCols, meetingCol, multiTable]) => {
         // se algum teste foi inconclusivo, não guarda: tenta de novo na próxima abertura
-        if (seriesTable === null || packagesTable === null || apptCols === null || meetingCol === null) return NONE
-        const result = { series: seriesTable && apptCols, packages: packagesTable && apptCols, meeting: meetingCol }
+        if (seriesTable === null || packagesTable === null || apptCols === null || meetingCol === null || multiTable === null) return NONE
+        const result = { series: seriesTable && apptCols, packages: packagesTable && apptCols, meeting: meetingCol, multiProcedures: multiTable }
         cached = result
         return result
       })

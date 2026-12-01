@@ -611,7 +611,7 @@
 }
 .infoCardFull { grid-column: 1 / -1; }
 .infoCardLabel { display:block; font-size:.74rem; font-weight:500; color:var(--text-secondary); margin-bottom:.15rem; }
-.infoCardValue { display:block; font-size:.855rem; font-weight:600; color:var(--text-primary); }
+.infoCardValue { display:block; font-size:.855rem; font-weight:600; white-space:pre-line; color:var(--text-primary); }
 
 .detailActions {
   padding: .875rem 1.5rem;
@@ -1293,3 +1293,11 @@
 @media (max-width: 600px) {
   .statusToggle { min-height: 44px; }
 }
+
+/* vários procedimentos no mesmo agendamento */
+.extraProcs { display: flex; flex-direction: column; gap: 10px; margin-bottom: 4px; }
+.extraProcRow {
+  display: flex; flex-direction: column; gap: 8px;
+  padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 10px;
+}
+.extraProcRemove { align-self: flex-start; }
