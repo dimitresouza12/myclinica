@@ -58,7 +58,16 @@ export function summarizePatients(appts: Appt[], now: Date): Map<string, Patient
   return out
 }
 
-export type PatientFilter = 'todos' | 'agendados' | 'sem_retorno' | 'com_saldo'
+export type PatientFilter = 'todos' | 'agendados' | 'sem_retorno' | 'com_saldo' | 'incompleto'
+
+/** Dados que a recepção costuma deixar para depois; o filtro "Cadastro incompleto" lista quem ainda não tem todos. */
+export interface CadastroFields { phone?: string | null; cpf?: string | null; birth_date?: string | null }
+
+/** Falta telefone, CPF ou (fora da veterinária, onde a data é do pet) data de nascimento. */
+export function isCadastroIncompleto(p: CadastroFields, opts: { vet?: boolean } = {}): boolean {
+  const blank = (v: string | null | undefined) => !v || v.trim() === ''
+  return blank(p.phone) || blank(p.cpf) || (!opts.vet && blank(p.birth_date))
+}
 
 export function matchesFilter(id: string, filter: PatientFilter, summary: Map<string, PatientSummary>, credits: Map<string, number>): boolean {
   if (filter === 'agendados') return !!summary.get(id)?.nextAt
@@ -67,8 +76,10 @@ export function matchesFilter(id: string, filter: PatientFilter, summary: Map<st
   return true
 }
 
-export function filterPatients<T extends { id: string }>(patients: T[], filter: PatientFilter, summary: Map<string, PatientSummary>, credits: Map<string, number>): T[] {
-  return filter === 'todos' ? patients : patients.filter(p => matchesFilter(p.id, filter, summary, credits))
+export function filterPatients<T extends { id: string } & CadastroFields>(patients: T[], filter: PatientFilter, summary: Map<string, PatientSummary>, credits: Map<string, number>, opts: { vet?: boolean } = {}): T[] {
+  if (filter === 'todos') return patients
+  if (filter === 'incompleto') return patients.filter(p => isCadastroIncompleto(p, opts))
+  return patients.filter(p => matchesFilter(p.id, filter, summary, credits))
 }
 
 // ── exportação ──────────────────────────────────────────────────────────────

@@ -182,12 +182,12 @@ function ProcedimentosContent() {
       category: form.category || null,
       is_active: form.is_active,
     }
-    if (editingId) {
-      await supabase.from('procedures').update(payload).eq('id', editingId)
-    } else {
-      await supabase.from('procedures').insert([payload])
-    }
+    // sem permissão o banco não dá erro no update/delete: devolve 0 linhas. Por isso o .select('id')
+    const { data: gravados, error: saveError } = editingId
+      ? await supabase.from('procedures').update(payload).eq('id', editingId).select('id')
+      : await supabase.from('procedures').insert([payload]).select('id')
     setSaving(false)
+    if (saveError || !gravados?.length) { showToast('error', 'Não foi possível salvar o procedimento. Tente de novo.'); return }
     closeModal()
     loadData()
   }
@@ -210,7 +210,8 @@ function ProcedimentosContent() {
 
   async function handleDelete(p: Procedure) {
     if (!(await confirmDialog({ message: `Excluir o procedimento "${p.name}"? Esta ação não pode ser desfeita.`, confirmText: 'Excluir', danger: true }))) return
-    await supabase.from('procedures').delete().eq('id', p.id).eq('clinic_id', clinic!.id)
+    const { data: apagados, error } = await supabase.from('procedures').delete().eq('id', p.id).eq('clinic_id', clinic!.id).select('id')
+    if (error || !apagados?.length) { showToast('error', 'Não foi possível excluir o procedimento. Ele pode estar em uso em consultas ou lançamentos.'); return }
     loadData()
   }
 

@@ -1,5 +1,6 @@
 'use client'
 import Link from 'next/link'
+import { hojeBrasil, brasilDayOf } from '@/lib/brasilDate'
 import { useState, useMemo, useEffect, useRef, Suspense } from 'react'
 import { useSearchParams, useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
@@ -107,7 +108,7 @@ function FinanceiroContent() {
   const [patientSearch, setPatientSearch] = useState('')
   const [showPatientSuggestions, setShowPatientSuggestions] = useState(false)
   const [filterPeriod, setFilterPeriod] = useState<'diario' | 'semanal' | 'mensal' | 'geral'>('diario')
-  const [filterMonth, setFilterMonth] = useState(() => new Date().toISOString().slice(0, 7))
+  const [filterMonth, setFilterMonth] = useState(() => hojeBrasil().slice(0, 7))
 
   function loadData() {
     queryClient.invalidateQueries({ queryKey: ['financeiro', clinic?.id] })
@@ -122,7 +123,7 @@ function FinanceiroContent() {
     if (filterPeriod === 'geral') return records
     if (filterPeriod === 'mensal') {
       const monthStr = filterMonth
-      return records.filter(r => r.created_at?.startsWith(monthStr))
+      return records.filter(r => (brasilDayOf(r.created_at ?? '') ?? '').startsWith(monthStr))
     }
     if (filterPeriod === 'semanal') {
       const startOfWeek = new Date(now)
@@ -134,8 +135,8 @@ function FinanceiroContent() {
       })
     }
     // diario
-    const todayStr = now.toISOString().slice(0, 10)
-    return records.filter(r => r.created_at?.startsWith(todayStr))
+    const todayStr = hojeBrasil(now)
+    return records.filter(r => r.created_at && brasilDayOf(r.created_at) === todayStr)
   }, [records, filterPeriod, filterMonth])
 
   const stats = useMemo(() => {
@@ -353,7 +354,7 @@ function FinanceiroContent() {
       // Venda de pacote: gera o saldo do paciente pra ele consumir depois na
       // Agenda em vez de cobrar cada sessão de novo.
       if (grantCredit && inserted && form.patient_id) {
-        await supabase.from('patient_credits').insert([{
+        const { error: creditError } = await supabase.from('patient_credits').insert([{
           clinic_id: clinic.id,
           patient_id: form.patient_id,
           amount: payload.total_amount,
@@ -362,6 +363,7 @@ function FinanceiroContent() {
           notes: form.notes || null,
           created_by: user?.id ?? null,
         }])
+        if (creditError) showToast('error', 'O lançamento foi salvo, mas o saldo do paciente não foi criado. Lance o crédito manualmente.')
         if (user) audit({ action: 'financial.grant_credit', user_id: user.id, clinic_id: clinic.id, module: 'financeiro', resource_id: inserted.id, details: { patient_id: form.patient_id, amount: payload.total_amount } })
         queryClient.invalidateQueries({ queryKey: ['patient-credits', clinic.id] })
       }
@@ -383,7 +385,9 @@ function FinanceiroContent() {
   async function handleDelete(record: FinancialRecord) {
     if (!(await confirmDialog({ message: `Excluir este lançamento de ${formatCurrency(record.total_amount ?? 0)}? Esta ação não pode ser desfeita.`, confirmText: 'Excluir', danger: true }))) return
     setDeletingId(record.id)
-    await supabase.from('financial_records').delete().eq('id', record.id)
+    // sem permissão, o banco não dá erro: só devolve 0 linhas. Por isso o .select() e a checagem de vazio
+    const { data: apagados, error: delError } = await supabase.from('financial_records').delete().eq('id', record.id).select('id')
+    if (delError || !apagados?.length) { setDeletingId(null); showToast('error', 'Não foi possível excluir o lançamento. Você pode não ter permissão para isso.'); return }
     if (user && clinic) audit({ action: 'financial.delete', user_id: user.id, clinic_id: clinic.id, module: 'financeiro', resource_id: record.id, details: { type: record.type, amount: record.total_amount ?? 0 } })
     setDeletingId(null)
     loadData()

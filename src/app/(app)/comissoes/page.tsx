@@ -7,7 +7,7 @@ import { Modal } from '@/components/ui/Modal'
 import f from '@/components/ui/modalForm.module.css'
 import { useProcedures, useProfessionals, useCommissionsData } from '@/hooks/useClinicData'
 import { formatCurrency, formatMonthLabel, formatPercent } from '@/lib/utils'
-import { hojeBrasil } from '@/lib/brasilDate'
+import { hojeBrasil, brasilDayOf } from '@/lib/brasilDate'
 import { commissionErrorMessage } from '@/lib/commissionRpc'
 import { showToast } from '@/components/ui/Toast'
 import { useQueryClient } from '@tanstack/react-query'
@@ -134,14 +134,14 @@ function ComissoesContent() {
   // e filtra no cliente por dia/semana/mês, igual ao padrão já usado no
   // Financeiro. Evita reconsultar o banco a cada troca de período.
   const [earningsPeriod, setEarningsPeriod] = useState<EarningsPeriod>('mensal')
-  const [earningsMonth, setEarningsMonth] = useState(() => new Date().toISOString().slice(0, 7))
+  const [earningsMonth, setEarningsMonth] = useState(() => hojeBrasil().slice(0, 7))
   const { data: commissionsData, isLoading: loadingEarnings } = useCommissionsData(clinic?.id, '12m')
   const allEntries = commissionsData?.entries ?? []
 
   const periodEntries = useMemo(() => {
     const now = new Date()
     if (earningsPeriod === 'mensal') {
-      return allEntries.filter(e => e.created_at?.startsWith(earningsMonth))
+      return allEntries.filter(e => (brasilDayOf(e.created_at ?? '') ?? '').startsWith(earningsMonth))
     }
     if (earningsPeriod === 'semanal') {
       const startOfWeek = new Date(now)
@@ -150,8 +150,8 @@ function ComissoesContent() {
       return allEntries.filter(e => new Date(e.created_at) >= startOfWeek)
     }
     // diário
-    const todayStr = now.toISOString().slice(0, 10)
-    return allEntries.filter(e => e.created_at?.startsWith(todayStr))
+    const todayStr = hojeBrasil(now)
+    return allEntries.filter(e => e.created_at && brasilDayOf(e.created_at) === todayStr)
   }, [allEntries, earningsPeriod, earningsMonth])
 
   const earningsByRecipient = useMemo(() => {

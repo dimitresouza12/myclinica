@@ -134,19 +134,21 @@ export function TabFicha({ patient, record, clinic, clinicId, onSaved, onDraftCh
     const label = newFieldLabel.trim()
     if (!label) return
     const fieldKey = `custom-${Date.now().toString(36)}`
-    await supabase.from('clinic_custom_record_fields').insert([{
+    const { error } = await supabase.from('clinic_custom_record_fields').insert([{
       clinic_id: clinicId, specialty_type: viewArea, section,
       field_key: fieldKey, label,
       sort_order: customFields.filter(f => f.section === section).length,
       created_by: user?.clinicUserId ?? null,
     }])
+    if (error) { showToast('error', 'Não foi possível adicionar o campo. Tente de novo.'); return }
     setNewFieldLabel('')
     setAddingField(null)
     loadCustomFields()
   }
 
   async function handleRemoveCustomField(id: string) {
-    await supabase.from('clinic_custom_record_fields').delete().eq('id', id)
+    const { error } = await supabase.from('clinic_custom_record_fields').delete().eq('id', id)
+    if (error) { showToast('error', 'Não foi possível remover o campo. Tente de novo.'); return }
     loadCustomFields()
   }
 
@@ -267,9 +269,12 @@ export function TabFicha({ patient, record, clinic, clinicId, onSaved, onDraftCh
         updated_at: new Date().toISOString(),
       }
       if (record?.id) {
-        await supabase.from('medical_records').update(payload).eq('id', record.id)
+        const { data: mudados, error } = await supabase.from('medical_records').update(payload).eq('id', record.id).select('id')
+        if (error) throw error
+        if (!mudados?.length) throw new Error('sem permissão para alterar o prontuário (0 linhas)')
       } else {
-        await supabase.from('medical_records').insert([payload])
+        const { error } = await supabase.from('medical_records').insert([payload])
+        if (error) throw error
       }
 
       // Colunas do pet. Peso: só grava se mudou na Ficha; sem isso uma Ficha aberta há tempo apagaria o peso
@@ -293,7 +298,7 @@ export function TabFicha({ patient, record, clinic, clinicId, onSaved, onDraftCh
       }
 
       // Sincroniza campos de identificação de volta para a tabela patients
-      await supabase.from('patients').update({
+      const { error: patientError } = await supabase.from('patients').update({
         cpf:               keepOldCpf ? patient.cpf : (patientInfo['p-cpf'] || null),
         rg:                patientInfo['p-rg'] || null,
         birth_date:        dateBRToISO(patientInfo['p-nasc']),
@@ -305,11 +310,15 @@ export function TabFicha({ patient, record, clinic, clinicId, onSaved, onDraftCh
         notes:             patientInfo['p-notes'] || null,
         ...petCols,
       }).eq('id', patient.id)
+      if (patientError) throw patientError
 
       setSavedSnapshot(snapshot)
       setSaved(true)
       setTimeout(() => setSaved(false), 2500)
       onSaved()
+    } catch (err) {
+      console.error('Falha ao salvar a ficha', err)
+      showToast('error', 'Não foi possível salvar a ficha. Nada foi perdido na tela: tente de novo ou avise o suporte.')
     } finally {
       setSaving(false)
     }

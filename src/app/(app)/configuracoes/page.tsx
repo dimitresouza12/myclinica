@@ -288,7 +288,8 @@ function ConfiguracoesContent() {
       }
       const { data: urlData } = supabase.storage.from('clinic-logos').getPublicUrl(path)
       const publicUrl = urlData.publicUrl + '?t=' + Date.now()
-      await supabase.from('clinics').update({ logo_url: publicUrl }).eq('id', clinic.id)
+      const { error: logoError } = await supabase.from('clinics').update({ logo_url: publicUrl }).eq('id', clinic.id)
+      if (logoError) { setLogoMsg({ ok: false, text: 'A imagem subiu, mas não foi possível salvar a logo. Tente de novo.' }); return }
       setClinicLogo(publicUrl)
       setLogoMsg({ ok: true, text: 'Logo atualizada!' })
       setTimeout(() => setLogoMsg(null), 3000)
@@ -302,7 +303,8 @@ function ConfiguracoesContent() {
   async function handleLogoRemove() {
     if (!clinic?.id) return
     if (!(await confirmDialog({ message: 'Remover a logo da clínica?', confirmText: 'Remover', danger: true }))) return
-    await supabase.from('clinics').update({ logo_url: null }).eq('id', clinic.id)
+    const { error: removeError } = await supabase.from('clinics').update({ logo_url: null }).eq('id', clinic.id)
+    if (removeError) { setLogoMsg({ ok: false, text: 'Não foi possível remover a logo. Tente de novo.' }); return }
     setClinicLogo('')
     setLogoMsg({ ok: true, text: 'Logo removida.' })
     setTimeout(() => setLogoMsg(null), 3000)
@@ -317,7 +319,8 @@ function ConfiguracoesContent() {
     const keepOldPhone = !phone && !!clinic.phone?.trim() && toInputValue(clinic.phone) === ''
     const nextPhone = keepOldPhone ? clinic.phone : phone
     setSaving(true)
-    await supabase.from('clinics').update({ name, address, phone: nextPhone }).eq('id', clinic.id)
+    const { data: gravados, error: saveError } = await supabase.from('clinics').update({ name, address, phone: nextPhone }).eq('id', clinic.id).select('id')
+    if (saveError || !gravados?.length) { setSaving(false); showToast('error', 'Não foi possível salvar os dados da clínica. Tente de novo.'); return }
     setSession({ ...clinic, name, address, phone: nextPhone }, user!)
     setSaved(true)
     setTimeout(() => setSaved(false), 2500)

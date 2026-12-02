@@ -499,7 +499,8 @@ function EquipeContent() {
     if (!canEdit) return
     if (!p.clinic_user_id) {
       if (!(await confirmDialog({ title: `Remover ${p.name}?`, message: 'O profissional é removido da equipe. Os agendamentos e registros passados são mantidos, mas ficam sem profissional atribuído. Esta ação não pode ser desfeita.', confirmText: 'Remover', danger: true }))) return
-      await supabase.from('professionals').delete().eq('id', p.id).eq('clinic_id', clinic!.id)
+      const { data: apagados, error } = await supabase.from('professionals').delete().eq('id', p.id).eq('clinic_id', clinic!.id).select('id')
+      if (error || !apagados?.length) { showToast('error', 'Não foi possível remover o profissional. Tente de novo.'); return }
       loadData()
       return
     }
@@ -512,8 +513,9 @@ function EquipeContent() {
   async function removeOnlyFromAgenda() {
     if (!deleteTarget || !clinic) return
     setDeleteLoading(true)
-    await supabase.from('professionals').delete().eq('id', deleteTarget.id).eq('clinic_id', clinic.id)
+    const { data: apagados, error } = await supabase.from('professionals').delete().eq('id', deleteTarget.id).eq('clinic_id', clinic.id).select('id')
     setDeleteLoading(false)
+    if (error || !apagados?.length) { showToast('error', 'Não foi possível remover o profissional da agenda. Tente de novo.'); return }
     setDeleteTarget(null)
     loadData()
   }
@@ -522,10 +524,12 @@ function EquipeContent() {
     if (!deleteTarget || !clinic) return
     setDeleteLoading(true)
     if (deleteTarget.clinic_user_id) {
-      await supabase.rpc('update_clinic_member', { p_member_id: deleteTarget.clinic_user_id, p_is_active: false })
+      const { error: rpcError } = await supabase.rpc('update_clinic_member', { p_member_id: deleteTarget.clinic_user_id, p_is_active: false })
+      if (rpcError) { setDeleteLoading(false); showToast('error', 'Não foi possível desativar o acesso. Nada foi removido.'); return }
     }
-    await supabase.from('professionals').delete().eq('id', deleteTarget.id).eq('clinic_id', clinic.id)
+    const { data: apagados, error: delError } = await supabase.from('professionals').delete().eq('id', deleteTarget.id).eq('clinic_id', clinic.id).select('id')
     setDeleteLoading(false)
+    if (delError || !apagados?.length) { showToast('error', 'O acesso foi desativado, mas não foi possível remover o profissional da agenda.'); return }
     setDeleteTarget(null)
     loadData()
     loadUserCount()

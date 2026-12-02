@@ -26,6 +26,8 @@ export function GlobalSearch({ size = 'default', placeholder = 'Buscar paciente'
   const [loading, setLoading] = useState(false)
   const [dropPos, setDropPos] = useState({ top: 0, left: 0, width: 0 })
   const wrapRef = useRef<HTMLDivElement>(null)
+  // a lista é desenhada num Portal (fora do wrapRef): clicar nela não pode contar como "clique fora"
+  const dropRef = useRef<HTMLDivElement>(null)
 
   const updatePos = useCallback(() => {
     if (wrapRef.current) {
@@ -40,9 +42,9 @@ export function GlobalSearch({ size = 'default', placeholder = 'Buscar paciente'
 
   useEffect(() => {
     const handler = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setOpen(false)
-      }
+      const target = e.target as Node
+      if (wrapRef.current?.contains(target) || dropRef.current?.contains(target)) return
+      setOpen(false)
     }
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
@@ -94,6 +96,10 @@ export function GlobalSearch({ size = 'default', placeholder = 'Buscar paciente'
           value={query}
           onChange={e => setQuery(e.target.value)}
           onFocus={() => results.length > 0 && setOpen(true)}
+          onKeyDown={e => {
+            if (e.key === 'Escape') setOpen(false)
+            else if (e.key === 'Enter' && results.length > 0) { e.preventDefault(); void handleSelect(results[0]) }
+          }}
         />
         {loading && <span className={styles.spinner}>⟳</span>}
       </div>
@@ -101,6 +107,7 @@ export function GlobalSearch({ size = 'default', placeholder = 'Buscar paciente'
       {showDropdown && (
         <Portal>
           <div
+            ref={dropRef}
             className={styles.dropdown}
             style={{ top: dropPos.top, left: dropPos.left, width: dropPos.width }}
           >

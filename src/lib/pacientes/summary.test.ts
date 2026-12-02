@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { exportRows, filterPatients, NO_RETURN_DAYS, summarizePatients, toCsv } from './summary'
+import { exportRows, filterPatients, isCadastroIncompleto, NO_RETURN_DAYS, summarizePatients, toCsv } from './summary'
 
 const NOW = new Date(2026, 9, 27, 12, 0) // terça, 27/10/2026
 const at = (y: number, m: number, d: number, h = 10) => new Date(y, m - 1, d, h).toISOString()
@@ -119,5 +119,28 @@ describe('csv', () => {
     expect(rows[0]).toEqual(['Nome', 'Telefone', 'E-mail', 'Cadastro', 'Última consulta', 'Próxima consulta', 'Saldo de pacote'])
     expect(rows[1][0]).toBe('Ana')
     expect(rows[1][6]).toBe('50,00')
+  })
+})
+
+describe('cadastro incompleto', () => {
+  const ok = { id: 'ok', phone: '85999990000', cpf: '12345678909', birth_date: '1990-01-01' }
+  const semFone = { ...ok, id: 'semFone', phone: null }
+  const semCpf = { ...ok, id: 'semCpf', cpf: '  ' }
+  const semNasc = { ...ok, id: 'semNasc', birth_date: null }
+  const all = [ok, semFone, semCpf, semNasc]
+
+  it('aponta quem não tem telefone, CPF ou nascimento', () => {
+    expect(isCadastroIncompleto(ok)).toBe(false)
+    expect(isCadastroIncompleto(semFone)).toBe(true)
+    expect(isCadastroIncompleto(semCpf)).toBe(true)
+    expect(isCadastroIncompleto(semNasc)).toBe(true)
+  })
+  it('na veterinária a data de nascimento não conta (é do pet)', () => {
+    expect(isCadastroIncompleto(semNasc, { vet: true })).toBe(false)
+    expect(isCadastroIncompleto(semFone, { vet: true })).toBe(true)
+  })
+  it('o filtro devolve só os incompletos', () => {
+    expect(filterPatients(all, 'incompleto', new Map(), new Map()).map(p => p.id)).toEqual(['semFone', 'semCpf', 'semNasc'])
+    expect(filterPatients(all, 'incompleto', new Map(), new Map(), { vet: true }).map(p => p.id)).toEqual(['semFone', 'semCpf'])
   })
 })

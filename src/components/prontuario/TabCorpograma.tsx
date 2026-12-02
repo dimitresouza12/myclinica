@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect, useMemo, useRef } from 'react'
+import { hojeBrasil } from '@/lib/brasilDate'
 import { supabase } from '@/lib/supabase'
 import { useAuthStore } from '@/store/auth'
 import type { Patient, MedicalRecord } from '@/types'
@@ -23,7 +24,7 @@ type Annotation = BodyAnnotation
 type Session = BodySession
 
 function newSession(mode: BodyMode): Session {
-  return { id: crypto.randomUUID(), date: new Date().toISOString().slice(0, 10), notes: '', annotations: [], ...(mode === 'dor' ? { mode: 'dor' as const } : {}) }
+  return { id: crypto.randomUUID(), date: hojeBrasil(), notes: '', annotations: [], ...(mode === 'dor' ? { mode: 'dor' as const } : {}) }
 }
 // só o que tem algo registrado conta como alteração (uma sessão em branco nunca deve acender "não salvo")
 const snapshot = (list: Session[]) => JSON.stringify(list.filter(isMeaningfulSession))

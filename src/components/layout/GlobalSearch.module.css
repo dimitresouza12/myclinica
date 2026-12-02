@@ -94,3 +94,10 @@
 @media (max-width: 768px) {
   .wrap { width: 180px; }
 }
+
+/* celular: a lista nasce da largura da barra (estreita); o telefone vai para baixo do nome para ele aparecer inteiro */
+@media (max-width: 640px) {
+  .dropdown { min-width: min(280px, calc(100vw - 24px)); max-width: calc(100vw - 24px); }
+  .item { flex-direction: column; align-items: flex-start; gap: 2px; padding: 0.7rem 0.875rem; min-height: 44px; }
+  .itemName { max-width: 100%; }
+}

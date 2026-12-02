@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { hojeBrasil } from '@/lib/brasilDate'
 import { getAdminClient } from '@/lib/supabaseAdmin'
 import { requireSession } from '@/lib/sessionAuth'
 import { realAsaas } from '@/lib/asaas'
@@ -72,7 +73,7 @@ export async function POST(req: Request) {
   try {
     const list = await realAsaas.get<{ data?: AsaasPay[] }>(`/subscriptions/${encodeURIComponent(subscriptionId)}/payments?limit=10`)
     const abertas = (list?.data ?? []).filter(p => p?.id && !p.deleted && (p.status === 'OVERDUE' || p.status === 'PENDING'))
-    const hoje = new Date().toISOString().slice(0, 10)
+    const hoje = hojeBrasil()
     const alvo = abertas.find(p => p.status === 'OVERDUE') ?? abertas.find(p => (p.dueDate ?? '9999') <= hoje)
     if (alvo?.id && summary.token) {
       await payWithCardToken(realAsaas, alvo.id, summary.token, ip)

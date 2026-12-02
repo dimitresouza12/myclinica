@@ -12,7 +12,7 @@ import { isScopedProfessional } from '@/lib/professionalScope'
 import { avatarTone } from '@/lib/ui/avatarTone'
 import { avatarStoragePath, signAvatarPaths } from '@/lib/pacientes/avatarUrl'
 import { addDays, lastDays, patientsSeries, startOfDay } from '@/lib/dashboard/metrics'
-import { exportRows, filterPatients, matchesFilter, summarizePatients, toCsv, type PatientFilter } from '@/lib/pacientes/summary'
+import { exportRows, filterPatients, isCadastroIncompleto, matchesFilter, summarizePatients, toCsv, type PatientFilter } from '@/lib/pacientes/summary'
 import type { Patient } from '@/types'
 import { PatientFormModal } from '@/components/pacientes/PatientFormModal'
 import { PatientPackagesModal } from '@/components/pacientes/PatientPackagesModal'
@@ -158,16 +158,17 @@ function PacientesContent() {
   const summary = useMemo(() => summarizePatients(appointments, now), [appointments, now])
 
   const counts = useMemo(() => {
-    const c: Record<PatientFilter, number> = { todos: patients.length, agendados: 0, sem_retorno: 0, com_saldo: 0 }
+    const c: Record<PatientFilter, number> = { todos: patients.length, agendados: 0, sem_retorno: 0, com_saldo: 0, incompleto: 0 }
     for (const p of patients) {
       if (matchesFilter(p.id, 'agendados', summary, creditBalances)) c.agendados++
       if (matchesFilter(p.id, 'sem_retorno', summary, creditBalances)) c.sem_retorno++
       if (matchesFilter(p.id, 'com_saldo', summary, creditBalances)) c.com_saldo++
+      if (isCadastroIncompleto(p, { vet: isVet })) c.incompleto++
     }
     return c
-  }, [patients, summary, creditBalances])
+  }, [patients, summary, creditBalances, isVet])
 
-  const visible = useMemo(() => filterPatients(patients, filter, summary, creditBalances), [patients, filter, summary, creditBalances])
+  const visible = useMemo(() => filterPatients(patients, filter, summary, creditBalances, { vet: isVet }), [patients, filter, summary, creditBalances, isVet])
 
   const stats = useMemo(() => {
     const today = startOfDay(now)
@@ -190,7 +191,7 @@ function PacientesContent() {
     URL.revokeObjectURL(url)
   }
 
-  const filterLabels: Record<PatientFilter, string> = { todos: 'Todos', agendados: 'Com consulta marcada', sem_retorno: 'Sem retorno', com_saldo: 'Com saldo' }
+  const filterLabels: Record<PatientFilter, string> = { todos: 'Todos', agendados: 'Com consulta marcada', sem_retorno: 'Sem retorno', com_saldo: 'Com saldo', incompleto: 'Cadastro incompleto' }
 
   return (
     <div className={styles.page}>

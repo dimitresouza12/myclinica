@@ -383,6 +383,21 @@ export function useOnboardingCounts(clinicId: string | undefined) {
   })
 }
 
+// O banco devolve no máximo 1000 linhas por consulta: sem paginar, uma clínica grande perderia pacientes,
+// consultas ou lançamentos da lista sem nenhum aviso. `make` monta a consulta (com ordem estável) a cada página.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function fetchAllRows<T>(make: () => { range: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: unknown }> }): Promise<{ data: T[]; error: unknown }> {
+  const PAGE = 1000
+  const out: T[] = []
+  for (let from = 0; from < PAGE * 50; from += PAGE) {
+    const { data, error } = await make().range(from, from + PAGE - 1)
+    if (error) return { data: out, error }
+    out.push(...((data ?? []) as T[]))
+    if (!data || data.length < PAGE) break
+  }
+  return { data: out, error: null }
+}
+
 // ── Pacientes + Atendimentos ───────────────────────────────────────────────────
 
 export function usePacientesData(clinicId: string | undefined) {
@@ -391,12 +406,12 @@ export function usePacientesData(clinicId: string | undefined) {
     queryFn: async () => {
       if (!clinicId) return { appointments: [], patients: [] }
       const [apptRes, patRes] = await Promise.all([
-        supabase.from('appointments').select('*, patients(id, name, phone)').eq('clinic_id', clinicId).order('scheduled_at', { ascending: false }),
-        supabase.from('patients').select('*').eq('clinic_id', clinicId).eq('is_active', true).order('name'),
+        fetchAllRows<Appointment>(() => supabase.from('appointments').select('*, patients(id, name, phone)').eq('clinic_id', clinicId).order('scheduled_at', { ascending: false }).order('id')),
+        fetchAllRows<Patient>(() => supabase.from('patients').select('*').eq('clinic_id', clinicId).eq('is_active', true).order('name').order('id')),
       ])
       return {
-        appointments: (apptRes.data ?? []) as Appointment[],
-        patients: (patRes.data ?? []) as Patient[],
+        appointments: apptRes.data,
+        patients: patRes.data,
       }
     },
     enabled: !!clinicId,
@@ -439,7 +454,7 @@ export function useAgendaData(clinicId: string | undefined, scopeProfessionalId:
       const sinceConf = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
       const [appointments, patRes, confRes] = await Promise.all([
         fetchAppointments(),
-        supabase.from('patients').select('id, name, phone, pet_name').eq('clinic_id', clinicId).eq('is_active', true).order('name'),
+        fetchAllRows<Patient>(() => supabase.from('patients').select('id, name, phone, pet_name').eq('clinic_id', clinicId).eq('is_active', true).order('name').order('id')),
         supabase.from('appointment_confirmations')
           .select('appointment_id, kind, status, sent_at, answered_at, error, created_at')
           .eq('clinic_id', clinicId).gte('appointment_at', sinceConf),
@@ -474,17 +489,19 @@ export function useFinanceiroData(clinicId: string | undefined, scopeProfessiona
     queryKey: ['financeiro', clinicId, scopeProfessionalId],
     queryFn: async () => {
       if (!clinicId) return { records: [], patients: [] }
-      let recQuery = supabase.from('financial_records').select('*, patients(id, name), appointments(id, scheduled_at, procedure_name)').eq('clinic_id', clinicId).order('created_at', { ascending: false })
-      if (scopeProfessionalId) recQuery = recQuery.eq('professional_id', scopeProfessionalId)
+      const recQuery = () => {
+        const q = supabase.from('financial_records').select('*, patients(id, name), appointments(id, scheduled_at, procedure_name)').eq('clinic_id', clinicId).order('created_at', { ascending: false }).order('id')
+        return scopeProfessionalId ? q.eq('professional_id', scopeProfessionalId) : q
+      }
       const [recRes, patRes] = await Promise.all([
-        recQuery,
+        fetchAllRows<FinancialRecord>(recQuery),
         // convenio: usado pra pré-preencher o campo "Qual convênio?" ao
         // selecionar o paciente/trocar forma de pagamento pra convênio.
-        supabase.from('patients').select('id, name, convenio').eq('clinic_id', clinicId).eq('is_active', true).order('name'),
+        fetchAllRows<Patient>(() => supabase.from('patients').select('id, name, convenio').eq('clinic_id', clinicId).eq('is_active', true).order('name').order('id')),
       ])
       return {
-        records: (recRes.data ?? []) as FinancialRecord[],
-        patients: (patRes.data ?? []) as Patient[],
+        records: recRes.data,
+        patients: patRes.data,
       }
     },
     enabled: !!clinicId,

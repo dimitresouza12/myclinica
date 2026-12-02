@@ -380,8 +380,9 @@ function ApptDetailContent({
     if (!appt.patient_id) return
     if (!isCompleteBrPhone(phoneInput)) { showToast('error', PHONE_INCOMPLETE); return }
     setSavingPhone(true)
-    await supabase.from('patients').update({ phone: phoneInput }).eq('id', appt.patient_id)
+    const { error: phoneError } = await supabase.from('patients').update({ phone: phoneInput }).eq('id', appt.patient_id)
     setSavingPhone(false)
+    if (phoneError) { showToast('error', 'Não foi possível salvar o telefone. Tente de novo.'); return }
     setShowPhoneInput(false)
     onPhoneAdded?.(appt.patient_id, phoneInput)
   }
@@ -1855,7 +1856,8 @@ function AgendaContent() {
 
     // com o fluxo de atendimento ativo, concluir carimba o fim e voltar para agendado/confirmado zera chegada e início
     const flowPatch = flowAvailable && appt ? statusChangePatch(appt, status, new Date(), user?.id ?? null) : {}
-    await supabase.from('appointments').update({ status, ...flowPatch }).eq('id', id).eq('clinic_id', clinic!.id)
+    const { data: mudados, error: statusError } = await supabase.from('appointments').update({ status, ...flowPatch }).eq('id', id).eq('clinic_id', clinic!.id).select('id')
+    if (statusError || !mudados?.length) { showToast('error', 'Não foi possível mudar o status da consulta. Tente de novo.'); return }
     if (alsoCancel.length > 0) {
       const err = await cancelAppointments(clinic!.id, alsoCancel)
       if (err) showToast('error', `Esta consulta foi cancelada, mas as próximas não: ${err}`)
@@ -2004,7 +2006,8 @@ function AgendaContent() {
         try { await deleteGCalEvent(token, appt.gcal_event_id) } catch { /* ignore */ }
       }
     }
-    await supabase.from('appointments').delete().eq('id', appt.id).eq('clinic_id', clinic!.id)
+    const { data: apagados, error: delError } = await supabase.from('appointments').delete().eq('id', appt.id).eq('clinic_id', clinic!.id).select('id')
+    if (delError || !apagados?.length) { showToast('error', 'Não foi possível excluir o agendamento. Tente de novo.'); return }
     await removeRevenueForAppointment(clinic!.id, appt.id)
     if (alsoDelete.length > 0) {
       const err = await deleteAppointments(clinic!.id, alsoDelete)
@@ -2272,7 +2275,8 @@ function AgendaContent() {
   async function handleDeleteBlock(appt: Appointment) {
     if (!canEditAgenda) return
     if (!(await confirmDialog({ message: 'Remover este bloqueio de horário?', confirmText: 'Remover', danger: true }))) return
-    await supabase.from('appointments').delete().eq('id', appt.id).eq('clinic_id', clinic!.id)
+    const { error: blockError } = await supabase.from('appointments').delete().eq('id', appt.id).eq('clinic_id', clinic!.id)
+    if (blockError) { showToast('error', 'Não foi possível remover o bloqueio. Tente de novo.'); return }
     setSelected(null)
     loadData()
   }

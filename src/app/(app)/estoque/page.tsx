@@ -27,7 +27,7 @@ import { StatusDot } from '@/components/ui/StatusDot'
 import { MoreMenu, type MoreMenuItem } from '@/components/ui/MoreMenu'
 import { DatePicker } from '@/components/ui/DatePicker'
 import { showToast } from '@/components/ui/Toast'
-import { hojeBrasil } from '@/lib/brasilDate'
+import { hojeBrasil, brasilDayOf } from '@/lib/brasilDate'
 import { useEstoqueLotes, usePacientesDasMovimentacoes } from '@/hooks/useEstoqueLotes'
 import {
   SEM_LOTE, faixaValidade, filtrarPorValidade, formatarDia, lotesDoItem, ordenarFefo, planejarBaixa, resumoAlertas, resumoItem,
@@ -227,12 +227,11 @@ function EstoqueContent() {
       supplier: itemForm.supplier.trim() || null,
       notes: itemForm.notes.trim() || null,
     }
-    if (editingItem) {
-      await supabase.from('stock_items').update({ ...payload, updated_at: new Date().toISOString() }).eq('id', editingItem.id)
-    } else {
-      await supabase.from('stock_items').insert([payload])
-    }
+    const { data: gravados, error: saveError } = editingItem
+      ? await supabase.from('stock_items').update({ ...payload, updated_at: new Date().toISOString() }).eq('id', editingItem.id).select('id')
+      : await supabase.from('stock_items').insert([payload]).select('id')
     setSaving(false)
+    if (saveError || !gravados?.length) { showToast('error', 'Não foi possível salvar o item. Tente de novo.'); return }
     closeModal()
     loadData()
   }
@@ -317,7 +316,8 @@ function EstoqueContent() {
 
   async function handleDelete(item: StockItem) {
     if (!(await confirmDialog({ message: `Desativar "${item.name}"? O histórico de movimentações será mantido.`, confirmText: 'Desativar', danger: true }))) return
-    await supabase.from('stock_items').update({ is_active: false }).eq('id', item.id)
+    const { data: mudados, error } = await supabase.from('stock_items').update({ is_active: false }).eq('id', item.id).select('id')
+    if (error || !mudados?.length) { showToast('error', 'Não foi possível desativar o item. Tente de novo.'); return }
     loadData()
   }
 
@@ -343,8 +343,8 @@ function EstoqueContent() {
     // espera a lista filtrar para rolar até ela
     setTimeout(() => listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
   }
-  const monthKey = new Date().toISOString().slice(0, 7)
-  const movementsThisMonth = movements.filter(m => (m.created_at ?? '').startsWith(monthKey)).length
+  const monthKey = hojeBrasil().slice(0, 7)
+  const movementsThisMonth = movements.filter(m => (brasilDayOf(m.created_at ?? '') ?? '').startsWith(monthKey)).length
 
   const validadeUrgente = alertas.vencidos.lotes + alertas.ate30.lotes > 0
   const validadeHint = validadeUrgente

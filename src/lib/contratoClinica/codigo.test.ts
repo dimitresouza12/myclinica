@@ -41,7 +41,7 @@ describe('código de confirmação', () => {
     expect(c('424243')).toEqual({ ok: false, reason: 'incorreto' })
     expect(c('42424')).toEqual({ ok: false, reason: 'formato' })
     expect(c(undefined)).toEqual({ ok: false, reason: 'formato' })
-    expect(c('424242', { codeHash: null, expiresAt: null, attempts: 1 })).toEqual({ ok: false, reason: 'sem_codigo' })
+    expect(c('424242', { codeHash: null, expiresAt: null, attempts: 1 } as unknown as ReturnType<typeof state>)).toEqual({ ok: false, reason: 'sem_codigo' })
   })
 
   it('expira em 10 minutos', () => {

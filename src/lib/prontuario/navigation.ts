@@ -35,7 +35,7 @@ export function withTab(pathname: string, search: string, hash: string, tab: str
 
 // ── Estado da lista de pacientes ────────────────────────────────
 
-export const PATIENT_FILTERS = ['todos', 'agendados', 'sem_retorno', 'com_saldo'] as const
+export const PATIENT_FILTERS = ['todos', 'agendados', 'sem_retorno', 'com_saldo', 'incompleto'] as const
 export type StoredPatientFilter = (typeof PATIENT_FILTERS)[number]
 
 export const LIST_STATE_KEY = 'myclinica:pacientes:lista'

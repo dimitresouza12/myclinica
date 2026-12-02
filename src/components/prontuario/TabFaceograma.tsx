@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect, useRef } from 'react'
+import { hojeBrasil } from '@/lib/brasilDate'
 import { supabase } from '@/lib/supabase'
 import type { Patient, MedicalRecord } from '@/types'
 import styles from './TabFaceograma.module.css'
@@ -23,7 +24,7 @@ const VW = FACE_VW
 const VH = FACE_VH
 
 function newSession(): Session {
-  return { id: crypto.randomUUID(), date: new Date().toISOString().slice(0, 10), notes: '', annotations: [] }
+  return { id: crypto.randomUUID(), date: hojeBrasil(), notes: '', annotations: [] }
 }
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v))
 // o nome da região acompanha o ponto quando é o automático; um nome que o profissional digitou fica
