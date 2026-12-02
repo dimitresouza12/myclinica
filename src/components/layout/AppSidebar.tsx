@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { usePermissionsStore } from '@/store/permissions'
@@ -20,6 +20,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useSidebarRail } from '@/hooks/useSidebarRail'
 import { useTitleBadge } from '@/hooks/useTitleBadge'
 import { useTeamPushOpen } from '@/hooks/useTeamPush'
+import { useTeamEvents } from '@/hooks/useTeamEvents'
 
 interface NavItem { path: string; label: string; icon: IconName; plusOnly?: boolean; module?: string; /** Chat da equipe: sem módulo de permissão; aparece só se a clínica tiver o chat habilitado */ teamChat?: boolean }
 
@@ -79,6 +80,15 @@ export function AppSidebar({ clinic, user, mobileOpen = false, onMobileClose }: 
   useTeamChatRealtime(clinic.id, teamChatOn)
   // presença (quem está online): outro canal, montado uma vez aqui, lido pela tela do chat
   useTeamPresence(clinic.id, teamChatOn)
+  // eventos da agenda (chegou, chamado, finalizado, mudanças): aviso na tela com som e Agenda atualizada na hora. Só quem vê a Agenda.
+  const agendaOn = permsLoaded && (isAdmin || permissions.agenda?.can_view === true)
+  useTeamEvents(clinic.id, agendaOn)
+  // permissão mudada por outra pessoa vale ao voltar para a aba, sem novo login
+  useEffect(() => {
+    const onVisible = () => { if (document.visibilityState === 'visible') void usePermissionsStore.getState().refresh() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [])
   const teamUnread = useTeamUnreadTotal(clinic.id, teamChatOn)
   // lista de conversas já carregada: o aviso de mensagem nova precisa do nome do canal mesmo fora da tela do chat
   useTeamChannels(clinic.id, teamChatOn)

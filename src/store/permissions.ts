@@ -18,8 +18,13 @@ interface PermissionsState {
   // que era pra tentar de novo em vez de chamar o admin.
   error: boolean
   load: () => Promise<void>
+  /** Recarrega em silêncio (mudança de permissão feita por outra pessoa): erro de rede mantém o que já se sabia. No máximo 1 vez por minuto. */
+  refresh: () => Promise<void>
   reset: () => void
 }
+
+let lastRefreshAt = 0
+const REFRESH_MIN_MS = 60_000
 
 export const usePermissionsStore = create<PermissionsState>((set, get) => ({
   permissions: {},
@@ -41,6 +46,15 @@ export const usePermissionsStore = create<PermissionsState>((set, get) => ({
     } else {
       set({ loaded: true, loading: false, error: true })
     }
+  },
+
+  refresh: async () => {
+    const st = get()
+    if (!st.loaded || st.loading || Date.now() - lastRefreshAt < REFRESH_MIN_MS) return
+    lastRefreshAt = Date.now()
+    const { data, error } = await supabase.rpc('get_my_permissions')
+    if (error || !data) return
+    set({ permissions: data._full_access ? {} : (data as Record<string, ModulePermission>), error: false })
   },
 
   reset: () => set({ permissions: {}, loaded: false, loading: false, error: false }),
