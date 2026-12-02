@@ -71,6 +71,7 @@ import { useAtendimentoSchema } from '@/hooks/useAtendimentoSchema'
 import { usePermissions } from '@/hooks/usePermissions'
 import { canSeeFinancialTotals } from '@/lib/permissionPresets'
 import { AtendimentoFila } from '@/components/agenda/AtendimentoFila'
+import { ReceitasALancar } from '@/components/agenda/ReceitasALancar'
 import { runFlowAction, mergePatch } from '@/lib/atendimento/api'
 import { stageOf, statusChangePatch } from '@/lib/atendimento/status'
 import { formatBrasilTime } from '@/lib/atendimento/time'
@@ -2365,6 +2366,7 @@ function AgendaContent() {
           <button type="button" className={`${btn.secondary} ${styles.printBtn}`} aria-label="Imprimir agenda" title="Imprimir agenda" onClick={() => setPrintFocus((isCalendarView ? calRef.current?.getDate() : null) ?? currentDate)}>
             <Icon name="print" size={18} />
           </button>
+          {clinic && <ReceitasALancar clinicId={clinic.id} enabled={canEditAgenda} />}
           {canEditAgenda && canSeeAllProfessionals && schedules?.available && allProfessionals.length > 0 && (
             <button type="button" className={`${btn.secondary} ${styles.teamCta}`} onClick={() => setTeamOpen(true)}>
               Escala da equipe

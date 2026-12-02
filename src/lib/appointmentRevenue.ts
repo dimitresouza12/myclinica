@@ -211,6 +211,18 @@ export async function removeRevenueForAppointment(clinicId: string, apptId: stri
   }
 }
 
+// Grava a forma de pagamento nos lançamentos. Devolve a mensagem de erro, se houver.
+export async function setRevenuePayment(clinicId: string, ids: string[], method: string): Promise<string | null> {
+  const { data: updated, error: updErr } = await supabase.from('financial_records').update({ payment_method: method }).in('id', ids).eq('clinic_id', clinicId).select('id')
+  if (updErr) return updErr.message
+  if (!updated || updated.length === 0) {
+    // sem permissão de editar o Financeiro o update passa em branco (0 linhas): grava pela função do banco
+    const { error: rpcErr } = await supabase.rpc('set_appointment_revenue_payment', { p_record_ids: ids, p_method: method })
+    return rpcErr ? rpcErr.message : null
+  }
+  return null
+}
+
 // Logo depois de concluir, pergunta como o paciente pagou e grava na receita recém-lançada,
 // para a recepção não depender de achar o lançamento no Financeiro. "Depois" deixa sem forma
 // de pagamento (como antes). Devolve true quando o pagamento foi gravado.
@@ -230,13 +242,7 @@ export async function askPaymentForRevenue(clinicId: string, result: EnsureReven
   })
   if (!method) return false
   const ids = result.recordIds ?? [result.recordId]
-  const { data: updated, error: updErr } = await supabase.from('financial_records').update({ payment_method: method }).in('id', ids).eq('clinic_id', clinicId).select('id')
-  let error = updErr
-  if (!error && (!updated || updated.length === 0)) {
-    // sem permissão de editar o Financeiro o update passa em branco (0 linhas): grava pela função do banco
-    const { error: rpcErr } = await supabase.rpc('set_appointment_revenue_payment', { p_record_ids: ids, p_method: method })
-    error = rpcErr
-  }
+  const error = await setRevenuePayment(clinicId, ids, method)
   if (error) {
     showToast('error', 'Não foi possível gravar a forma de pagamento. Defina em Financeiro.', { href: `/financeiro?record=${result.recordId}`, actionLabel: 'Definir pagamento' })
     return false
