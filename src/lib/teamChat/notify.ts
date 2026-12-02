@@ -23,6 +23,17 @@ export function notificationText(a: {
   return `${first}${where}: ${short}`
 }
 
+const SOUND_KEY = 'myclinica:som-dos-avisos'
+
+/** Som dos avisos ligado? Preferência deste aparelho (localStorage); sem escolha feita, fica ligado. */
+export function isSoundEnabled(): boolean {
+  try { return window.localStorage.getItem(SOUND_KEY) !== 'off' } catch { return true }
+}
+
+export function setSoundEnabled(on: boolean): void {
+  try { window.localStorage.setItem(SOUND_KEY, on ? 'on' : 'off') } catch { /* sem armazenamento: vale só até recarregar */ }
+}
+
 let ctx: AudioContext | null = null
 let lastChimeAt = 0
 /** Duas mensagens em sequência não tocam duas vezes. */
@@ -30,6 +41,7 @@ const CHIME_GAP_MS = 2500
 
 /** Dois tons curtos e suaves, gerados na hora (sem arquivo de som). Falha em silêncio se o navegador não deixar tocar. */
 export function playChime(): void {
+  if (!isSoundEnabled()) return
   const now = Date.now()
   if (now - lastChimeAt < CHIME_GAP_MS) return
   lastChimeAt = now

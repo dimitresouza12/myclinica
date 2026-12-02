@@ -1,5 +1,6 @@
 'use client'
 import { useRef, useState } from 'react'
+import { isSoundEnabled, setSoundEnabled, playChime } from '@/lib/teamChat/notify'
 import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/lib/supabase'
 import { useAuthStore } from '@/store/auth'
@@ -57,6 +58,14 @@ export function MinhaConta() {
   const [pwConfirm, setPwConfirm] = useState('')
   const [pwSaving, setPwSaving] = useState(false)
   const [pwMsg, setPwMsg] = useState<{ type: 'ok' | 'error'; text: string } | null>(null)
+
+  // som dos avisos da equipe (paciente chegou, mensagem nova): preferência só deste aparelho
+  const [sound, setSound] = useState(() => isSoundEnabled())
+  function toggleSound(on: boolean) {
+    setSound(on)
+    setSoundEnabled(on)
+    if (on) playChime() // toca uma vez para confirmar que está ligado
+  }
 
   const isAdmin = user?.role === 'admin' || !!user?.isSuperAdmin
 
@@ -184,6 +193,15 @@ export function MinhaConta() {
         {avMsg && (
           <p className={avMsg.type === 'ok' ? styles.savedMsg : styles.pwError} role={avMsg.type === 'ok' ? 'status' : 'alert'}>{avMsg.text}</p>
         )}
+      </div>
+
+      <div className={styles.card}>
+        <h2 className={styles.cardTitle}>Avisos</h2>
+        <label className={styles.checkRow}>
+          <input type="checkbox" checked={sound} onChange={(e) => toggleSound(e.target.checked)} />
+          <span>Tocar um som nos avisos da equipe</span>
+        </label>
+        <p className={styles.fieldNote}>Vale para o aviso de paciente chegou, chamado ou consulta alterada e para mensagens do chat da equipe. A escolha fica só neste aparelho; o aviso na tela continua aparecendo.</p>
       </div>
 
       <div className={styles.card}>

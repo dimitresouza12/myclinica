@@ -10,6 +10,8 @@
 .field label { font-size: var(--fs-sm); font-weight: var(--fw-medium); color: var(--text-secondary); }
 .field input { padding: 0.6rem 0.875rem; min-height: 44px; border: 1px solid var(--border-color); border-radius: var(--radius-field); background: var(--surface); color: var(--text-primary); font: inherit; font-size: var(--fs-base); outline: none; width: 100%; box-sizing: border-box; transition: border-color .15s, box-shadow .15s; }
 .field input:focus { border-color: var(--brand-primary); box-shadow: 0 0 0 3px var(--brand-light); }
+.checkRow { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: var(--fs-base); color: var(--text-primary); cursor: pointer; }
+.checkRow input { width: 18px; height: 18px; accent-color: var(--brand-primary); flex-shrink: 0; cursor: pointer; }
 .fieldNote { font-size: var(--fs-xs); color: var(--text-secondary); line-height: 1.45; }
 .saveRow { display: flex; align-items: center; justify-content: flex-end; gap: var(--space-3); padding-top: var(--space-1); }
 

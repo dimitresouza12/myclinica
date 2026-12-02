@@ -18,6 +18,7 @@ import { logout } from '@/lib/logout'
 import { useDemoPicker } from '@/store/demoPicker'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useSidebarRail } from '@/hooks/useSidebarRail'
+import { useScrollLock } from '@/hooks/useScrollLock'
 import { useTitleBadge } from '@/hooks/useTitleBadge'
 import { useTeamPushOpen } from '@/hooks/useTeamPush'
 import { useTeamEvents } from '@/hooks/useTeamEvents'
@@ -101,6 +102,8 @@ export function AppSidebar({ clinic, user, mobileOpen = false, onMobileClose }: 
   // Desktop com mouse: trilho estreito que se estende no hover/foco. Celular, toque e tablet seguem como antes
   const isRail = useMediaQuery('(min-width: 769px) and (hover: hover) and (pointer: fine)')
   const { expanded, handlers: railHandlers } = useSidebarRail(isRail)
+  // menu aberto no celular: a página de trás não rola junto com o arrasto do menu
+  useScrollLock(!!mobileOpen && !isRail)
   // true quando só os ícones aparecem (trilho encolhido): serve para dicas de nome e rótulos
   const isCollapsed = isRail && !expanded
 

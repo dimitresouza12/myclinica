@@ -284,7 +284,12 @@
     box-shadow: var(--shadow-xl);
     overflow-y: auto;
     overflow-x: hidden;
+    /* ao chegar no fim do menu o arrasto não vaza para a página de trás */
+    overscroll-behavior: contain;
   }
+  /* o menu inteiro rola, então nenhum bloco pode ser espremido para caber na altura da tela
+     (o rodapé tem overflow:hidden e encolhia até cortar o nome e ficar por cima do "Suporte") */
+  .sidebar > * { flex-shrink: 0; }
   .mobileOpen {
     transform: translateX(0);
   }
