@@ -134,8 +134,24 @@ export async function ensureRevenueForAppointment(clinicId: string, original: Ap
     ...(p.position != null ? { appointment_item_position: p.position } : {}),
   }))
   const { data: inserted, error: insErr } = await supabase.from('financial_records').insert(records).select('id')
-  if (insErr || !inserted || inserted.length === 0) return { status: 'error', errorMessage: insErr?.message ?? 'Falha ao criar a receita.' }
-  const recordIds = inserted.map(r => r.id as string)
+  let recordIds: string[]
+  if (insErr?.code === '42501' || (insErr && /row-level security/i.test(insErr.message))) {
+    // Quem conclui sem permissão no Financeiro (recepção): o banco lança pela função
+    // create_appointment_revenue (migration 20261161), sem abrir o módulo para essa pessoa.
+    const { data: rpc, error: rpcErr } = await supabase.rpc('create_appointment_revenue', {
+      p_appointment_id: appt.id,
+      p_parts: parts.map(p => ({ procedure_id: p.procedure_id, name: p.name, price: p.price, position: p.position })),
+    })
+    if (rpcErr) return { status: 'error', errorMessage: rpcErr.message }
+    const res = rpc as { created?: string[]; all?: string[] } | null
+    if (!res?.created || res.created.length === 0) {
+      return res?.all && res.all.length > 0 ? { status: 'existing', recordId: res.all[0] } : { status: 'error', errorMessage: 'Falha ao criar a receita.' }
+    }
+    recordIds = res.created
+  } else {
+    if (insErr || !inserted || inserted.length === 0) return { status: 'error', errorMessage: insErr?.message ?? 'Falha ao criar a receita.' }
+    recordIds = inserted.map(r => r.id as string)
+  }
   return consumedAmount > 0
     ? { status: 'created', recordId: recordIds[0], recordIds, partialCredit: { consumedAmount, remainingBalance } }
     : { status: 'created', recordId: recordIds[0], recordIds }
@@ -213,7 +229,14 @@ export async function askPaymentForRevenue(clinicId: string, result: EnsureReven
     ],
   })
   if (!method) return false
-  const { error } = await supabase.from('financial_records').update({ payment_method: method }).in('id', result.recordIds ?? [result.recordId]).eq('clinic_id', clinicId)
+  const ids = result.recordIds ?? [result.recordId]
+  const { data: updated, error: updErr } = await supabase.from('financial_records').update({ payment_method: method }).in('id', ids).eq('clinic_id', clinicId).select('id')
+  let error = updErr
+  if (!error && (!updated || updated.length === 0)) {
+    // sem permissão de editar o Financeiro o update passa em branco (0 linhas): grava pela função do banco
+    const { error: rpcErr } = await supabase.rpc('set_appointment_revenue_payment', { p_record_ids: ids, p_method: method })
+    error = rpcErr
+  }
   if (error) {
     showToast('error', 'Não foi possível gravar a forma de pagamento. Defina em Financeiro.', { href: `/financeiro?record=${result.recordId}`, actionLabel: 'Definir pagamento' })
     return false
