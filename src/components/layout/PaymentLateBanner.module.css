@@ -53,6 +53,7 @@
   .planOptionDesc { font-size: 0.88rem; line-height: 1.45; }
   .planStep .modalActions { flex-direction: row; align-items: stretch; }
   .planStep .modalActions .block { width: auto; min-height: 48px; }
+  .planStep .modalActions .block { white-space: nowrap; }
   .planStep .modalActions .block:first-child { flex: 1 1 auto; }
 }
 
@@ -170,3 +171,27 @@
   text-align: center;
   margin: 0 0 0.75rem;
 }
+
+.promoNote {
+  margin: 0 0 var(--space-3, 12px);
+  padding: 10px 12px;
+  border-radius: var(--radius-inner);
+  background: var(--brand-light);
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.supportLink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 4px;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  touch-action: manipulation;
+}
+.supportLink:hover { color: var(--text-primary); }

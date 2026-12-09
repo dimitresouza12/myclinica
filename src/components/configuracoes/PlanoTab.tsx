@@ -7,7 +7,6 @@ import { IntegerInput } from '@/components/ui/NumericInput'
 import { PLAN_CATALOG, PUBLIC_PLANS, getPlanEntry } from '@/lib/planCatalog'
 import { CARD_BRAND_LABELS, formatBrl, formatDiaBr, normalizeCardBrand } from '@/lib/cartaoCheckout'
 import { CheckoutCartaoModal } from '@/components/layout/CheckoutCartaoModal'
-import { PixBoletoModal } from '@/components/layout/PixBoletoModal'
 import { AssinarEscolha } from './AssinarEscolha'
 import type { PublicPlan } from '@/lib/planCatalog'
 import { avisoPromo, podeAssinarAgora, situacaoDoPlano } from './planoResumo'
@@ -49,7 +48,6 @@ export function PlanoTab({ clinic }: { clinic: AuthClinic }) {
   const [busy, setBusy] = useState(false)
   const [checkoutOpen, setCheckoutOpen] = useState(false)
   const [escolhaOpen, setEscolhaOpen] = useState(false)
-  const [pixOpen, setPixOpen] = useState(false)
   const [confirmaPix, setConfirmaPix] = useState(false)
   const [faturaLink, setFaturaLink] = useState<string | null>(null)
   const [okMsg, setOkMsg] = useState('')
@@ -162,13 +160,11 @@ export function PlanoTab({ clinic }: { clinic: AuthClinic }) {
   return (
     <div className={styles.stack}>
       {checkoutOpen && <CheckoutCartaoModal plano={planoCheckout} onClose={() => { setCheckoutOpen(false); carregar() }} />}
-      {pixOpen && <PixBoletoModal plano={planoCheckout} onClose={() => { setPixOpen(false); carregar() }} />}
       {escolhaOpen && (
         <AssinarEscolha
           clinic={clinic}
           onClose={() => setEscolhaOpen(false)}
           onCartao={plano => { setEscolhaOpen(false); setPlanoCheckout(plano); setCheckoutOpen(true) }}
-          onPixBoleto={plano => { setEscolhaOpen(false); setPlanoCheckout(plano); setPixOpen(true) }}
           onContratoConcluido={() => { setEscolhaOpen(false); carregar() }}
         />
       )}
@@ -236,11 +232,10 @@ export function PlanoTab({ clinic }: { clinic: AuthClinic }) {
           </div>
         ) : !resumo?.hasSubscription ? (
           <>
-            <p className={styles.sub}>Nenhuma forma de pagamento cadastrada. Escolha como prefere pagar: cartão de crédito ou fatura por Pix e boleto.</p>
+            <p className={styles.sub}>Nenhuma forma de pagamento cadastrada. Escolha o prazo e, na hora de assinar, como prefere pagar: cartão de crédito ou fatura por Pix e boleto.</p>
             {podeAssinar && (
               <div className={styles.actions}>
                 <button type="button" className={styles.btn} onClick={handleSubscribe} disabled={busy}>Escolher prazo e assinar</button>
-                <button type="button" className={styles.btnGhost} onClick={() => { setActionError(''); setPlanoCheckout(undefined); setPixOpen(true) }} disabled={busy}>Pagar por Pix ou boleto</button>
               </div>
             )}
           </>

@@ -391,7 +391,7 @@ export function TrialCardForm({ clinicId, plan, fullValue, firstValue, promo, du
 
       <div className={styles.actions}>
         <button type="submit" className={`${btn.primary} ${styles.block}`} disabled={loading || !accepted} aria-busy={loading}>
-          {loading ? 'Processando...' : atualizar ? 'Salvar cartão e pagar' : 'Cadastrar cartão e continuar'}
+          {loading ? 'Processando...' : atualizar ? 'Salvar cartão e pagar' : 'Assinar com cartão'}
         </button>
         <button type="button" className={`${btn.ghost} ${styles.block}`} onClick={onBack} disabled={loading}>
           <Icon name="chevronLeft" size={16} /> Voltar

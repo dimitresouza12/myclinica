@@ -7,14 +7,14 @@ import { Icon } from '@/components/ui/Icon'
 import { Modal } from '@/components/ui/Modal'
 import btn from '@/components/ui/button.module.css'
 import { PLAN_CATALOG, PUBLIC_PLANS, isSellablePlan, type SellablePlan } from '@/lib/planCatalog'
-import { primeiraCobrancaCombinada, primeiraCobrancaVencida } from '@/lib/clinicStatus'
+import { bloqueioDeTeste, primeiraCobrancaVencida } from '@/lib/clinicStatus'
 import { firstDueDateFor } from '@/lib/campanha'
-import { elegivelPromoPrimeiraCobranca, valorPrimeiraCobranca } from '@/lib/promoPrimeiraCobranca'
-import { formatBrl, formatDiaBr, CARD_BRAND_LABELS } from '@/lib/cartaoCheckout'
-import { TrialCardForm, type TrialCardResult } from './TrialCardForm'
+import { elegivelPromoPrimeiraCobranca } from '@/lib/promoPrimeiraCobranca'
+import { formatBrl, formatDiaBr } from '@/lib/cartaoCheckout'
 import { CheckoutCartaoModal } from './CheckoutCartaoModal'
+import { CheckoutAssinatura, SucessoAssinatura, type AssinaturaResultado } from './CheckoutAssinatura'
 import { AssinarEscolha } from '@/components/configuracoes/AssinarEscolha'
-import { PixBoletoModal } from './PixBoletoModal'
+import { logout } from '@/lib/logout'
 
 const WHATSAPP = 'https://wa.me/5588920020570?text=Olá!%20Quero%20mais%20tempo%20para%20testar%20o%20MyClinica.'
 
@@ -36,13 +36,12 @@ function plansFor(currentPlan: string | null | undefined) {
 type PlanValue = SellablePlan
 
 export function PaymentLateBanner() {
-  const { clinic, user, setSession } = useAuthStore()
+  const { clinic, user } = useAuthStore()
   const [portalOpen, setPortalOpen] = useState(false)
-  const [step, setStep] = useState<'plan' | 'card'>('plan')
+  const [step, setStep] = useState<'plan' | 'checkout'>('plan')
   const [escolhaOpen, setEscolhaOpen] = useState(false)
-  const [pixOpen, setPixOpen] = useState(false)
   // cartão cadastrado: o acesso já foi liberado no store; esta tela só confirma e fecha no clique
-  const [success, setSuccess] = useState<TrialCardResult | null>(null)
+  const [success, setSuccess] = useState<AssinaturaResultado | null>(null)
   const [dismissedDue, setDismissedDue]   = useState(false)
   const [selectedPlan, setSelectedPlan]   = useState<PlanValue | null>(null)
   // desktop: escolha de plano e cartão usam o modal largo (duas colunas); abaixo disso segue o modal estreito de sempre
@@ -51,8 +50,7 @@ export function PaymentLateBanner() {
   if (!clinic || user?.isSuperAdmin) return null
 
   const now          = Date.now()
-  const trialExpired = !!clinic.trialEndsAt && now > new Date(clinic.trialEndsAt).getTime()
-  const neverPaid    = !clinic.billingPaid && !clinic.billingOverdueSince
+  const isAdmin      = user?.role === 'admin'
   const isOverdue    = !!clinic.billingOverdueSince
   const daysOverdue  = isOverdue
     ? Math.floor((now - new Date(clinic.billingOverdueSince!).getTime()) / 86_400_000)
@@ -61,44 +59,13 @@ export function PaymentLateBanner() {
     ? Math.ceil((new Date(clinic.nextBillingDate).getTime() - now) / 86_400_000)
     : null
   const dueTomorrow  = daysUntilDue !== null && daysUntilDue <= 1 && clinic.billingPaid && !isOverdue
-  // cartão já cadastrado com 1ª cobrança combinada: acesso liberado até 2 dias depois do vencimento
-  const primeiraCobranca = primeiraCobrancaCombinada({ billing_first_due: clinic.billingFirstDue, billing_paid: clinic.billingPaid }, new Date(now))
+  // teste acabou e ainda não assinou (um cartão já cadastrado com 1ª cobrança combinada mantém o acesso liberado)
+  const testeAcabou = bloqueioDeTeste(clinic, new Date(now))
 
   const checkoutModal = portalOpen ? <CheckoutCartaoModal onClose={() => setPortalOpen(false)} /> : null
 
-  // ── Cartão cadastrado — confirmação (o acesso já está liberado; F5 aqui segue normal, sem esta tela) ──
-  if (success) {
-    const brandLabel = success.cardBrand ? CARD_BRAND_LABELS[success.cardBrand] : null
-    const cardLine = [brandLabel, success.cardLast4 ? `final ${success.cardLast4}` : null].filter(Boolean).join(' ')
-    return (
-      <Modal open onClose={() => setSuccess(null)} title="Cartão cadastrado">
-        <div className={styles.successHead}>
-          <span className={styles.successIcon} aria-hidden="true"><Icon name="checkCircle" size={26} /></span>
-          <div className={styles.successText}>
-            {cardLine && <p className={styles.successCard}>{cardLine}</p>}
-            <p className={styles.desc}>Seu acesso segue liberado e nada muda no seu uso.</p>
-          </div>
-        </div>
-
-        <dl className={styles.successList}>
-          <div className={styles.successRow}>
-            <dt>Primeira cobrança</dt>
-            <dd>{formatDiaBr(success.firstDueDate)}, {formatBrl(success.firstValue)}</dd>
-          </div>
-          <div className={styles.successRow}>
-            <dt>Depois</dt>
-            <dd>{formatBrl(success.fullValue)} por mês</dd>
-          </div>
-        </dl>
-
-        <div className={styles.modalActions}>
-          <button type="button" className={`${btn.primary} ${styles.block}`} onClick={() => setSuccess(null)}>
-            Começar a usar
-          </button>
-        </div>
-      </Modal>
-    )
-  }
+  // ── Assinatura concluída — confirmação (o acesso já está liberado; F5 aqui segue normal, sem esta tela) ──
+  if (success) return <SucessoAssinatura r={success} onConcluir={() => setSuccess(null)} />
 
   // ── 1ª cobrança combinada passou da tolerância sem pagamento — modal bloqueante ──
   // Decide só por data (não depende do webhook) e vale mesmo com billing_overdue_since preenchido.
@@ -134,7 +101,21 @@ export function PaymentLateBanner() {
   }
 
   // ── Trial encerrado — modal bloqueante ───────────────────────────────
-  if (trialExpired && neverPaid && !primeiraCobranca) {
+  if (testeAcabou && !isAdmin) {
+    return (
+      <Modal open onClose={() => {}} dismissible={false} title="O teste da clínica acabou">
+        <p className={styles.desc}>
+          Seus dados estão salvos. Para continuar usando o MyClinica, o administrador da clínica precisa escolher um plano.
+        </p>
+        <div className={styles.modalActions}>
+          <a href={WHATSAPP} target="_blank" rel="noopener noreferrer" className={`${btn.primary} ${styles.block}`}>Falar com o suporte</a>
+          <button type="button" className={`${btn.secondary} ${styles.block}`} onClick={() => void logout()}>Sair</button>
+        </div>
+      </Modal>
+    )
+  }
+
+  if (testeAcabou) {
     const plans      = plansFor(clinic.plan)
     const activePlan = selectedPlan && plans.some(p => p.value === selectedPlan)
       ? selectedPlan
@@ -144,38 +125,21 @@ export function PaymentLateBanner() {
     // Preço congelado (custom_monthly_price) vale só para o plano atual da clínica; igual ao servidor.
     const frozen     = clinic.customMonthlyPrice
     const hasFrozen  = typeof frozen === 'number' && Number.isFinite(frozen) && frozen > 0
-    const fullValue  = Math.round((activePlan === clinic.plan && hasFrozen ? frozen : PLAN_CATALOG[activePlan].priceValue) * 100) / 100
     // Rótulo de preço de cada plano: o plano atual mostra o preço congelado.
     const priceLabel = (value: PlanValue, tablePrice: string) =>
       value === clinic!.plan && hasFrozen ? `${formatBrl(Math.round(frozen * 100) / 100)}/mês` : tablePrice
-    const planPrice  = priceLabel(planInfo.value, planInfo.price)
     const promo      = elegivelPromoPrimeiraCobranca(clinic.createdAt)
-    const firstValue = valorPrimeiraCobranca(fullValue, promo)
     const dueDay     = firstDueDateFor(clinic.trialEndsAt)
     const dueLabel   = formatDiaBr(dueDay)
 
-    function handleCardSuccess(result: TrialCardResult) {
-      if (!clinic || !user) return
-      setSession({ ...clinic, plan: activePlan, billingFirstDue: result.firstDueDate }, user)
-      setSuccess(result)
-      setStep('plan')
-    }
-
-    if (step === 'card') {
+    if (step === 'checkout') {
       return (
-        <Modal open onClose={() => {}} dismissible={false} title="Cadastrar cartão" size={wideLayout ? 'xl' : 'md'}>
-          <TrialCardForm
-            clinicId={clinic.id}
-            plan={activePlan}
-            fullValue={fullValue}
-            firstValue={firstValue}
-            promo={promo}
-            dueLabel={dueLabel}
-            defaultPhone={clinic.billingPhone ?? ''}
-            onBack={() => setStep('plan')}
-            onSuccess={handleCardSuccess}
-          />
-        </Modal>
+        <CheckoutAssinatura
+          bloqueante
+          plano={activePlan}
+          onClose={() => setStep('plan')}
+          onConcluido={r => { setSuccess(r); setStep('plan') }}
+        />
       )
     }
 
@@ -185,15 +149,8 @@ export function PaymentLateBanner() {
         <AssinarEscolha
           clinic={clinic}
           onClose={() => setEscolhaOpen(false)}
-          onCartao={p => { setEscolhaOpen(false); setSelectedPlan(p); setStep('card') }}
-          onPixBoleto={p => { setEscolhaOpen(false); setSelectedPlan(p); setPixOpen(true) }}
+          onCartao={p => { setEscolhaOpen(false); setSelectedPlan(p); setStep('checkout') }}
           onContratoConcluido={() => { setEscolhaOpen(false); window.location.reload() }}
-        />
-      )}
-      {pixOpen && (
-        <PixBoletoModal
-          plano={activePlan}
-          onClose={() => setPixOpen(false)}
         />
       )}
       <Modal open onClose={() => {}} dismissible={false} title="Seu período de teste encerrou" size={wideLayout ? 'lg' : 'md'}>
@@ -201,6 +158,9 @@ export function PaymentLateBanner() {
         <p className={`${styles.desc} ${styles.planDesc}`}>
           Seus dados estão salvos. Escolha um plano para continuar usando o MyClinica sem perder nada. A primeira cobrança só acontece em {dueLabel}.
         </p>
+        {promo && (
+          <p className={styles.promoNote}>A primeira mensalidade, em {dueLabel}, sai com 50% de desconto.</p>
+        )}
 
         <div className={styles.planSelector}>
           {plans.map(p => (
@@ -222,25 +182,15 @@ export function PaymentLateBanner() {
           <button
             type="button"
             className={`${btn.primary} ${styles.block}`}
-            onClick={() => setStep('card')}
+            onClick={() => setStep('checkout')}
           >
-            {`Continuar com o plano ${planInfo.label} — ${planPrice}`}
+            {`Continuar com o plano ${planInfo.label}`}
           </button>
           <button type="button" className={`${btn.secondary} ${styles.block}`} onClick={() => setEscolhaOpen(true)}>
-            Ver contratos de 3, 6 ou 12 meses com desconto
+            Ver contratos de 3, 6 ou 12 meses
           </button>
-          <button type="button" className={`${btn.secondary} ${styles.block}`} onClick={() => setPixOpen(true)}>
-            Prefiro pagar por Pix ou boleto
-          </button>
-          <a
-            href={WHATSAPP}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`${btn.secondary} ${styles.block}`}
-          >
-            Falar com o suporte
-          </a>
         </div>
+        <a href={WHATSAPP} target="_blank" rel="noopener noreferrer" className={styles.supportLink}>Falar com o suporte</a>
         </div>
       </Modal>
       </>
@@ -255,15 +205,19 @@ export function PaymentLateBanner() {
         <span className={styles.overdueMsg}>
           {daysOverdue > 1 ? `Pagamento em atraso há ${daysOverdue} dias.` : 'Pagamento em atraso.'}
         </span>
-        <button className={styles.overdueBtn} onClick={() => setPortalOpen(true)}>
-          Pagar agora
-        </button>
+        {isAdmin ? (
+          <button className={styles.overdueBtn} onClick={() => setPortalOpen(true)}>
+            Pagar agora
+          </button>
+        ) : (
+          <span className={styles.overdueMsg}>Avise o administrador da clínica.</span>
+        )}
       </div></>
     )
   }
 
   // ── Vence amanhã/hoje (clientes permanentes) — notificação topo ──────
-  if (dueTomorrow && !dismissedDue) {
+  if (dueTomorrow && !dismissedDue && isAdmin) {
     const label = daysUntilDue === 0 ? 'hoje' : 'amanhã'
     return (
       <>{checkoutModal}<div className={styles.dueBanner}>

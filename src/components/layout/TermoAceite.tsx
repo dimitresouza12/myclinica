@@ -17,13 +17,15 @@ interface Props {
   showError?: boolean
   /** Frase de autorização com os valores, acima do aceite. */
   autorizacao: string
+  /** Prefixo dos ids (padrão 'tcf'); o checkout com dois formulários montados usa um por formulário. */
+  idPrefix?: string
 }
 
 /**
  * Aceite do termo: a caixa só libera depois que a pessoa abre o termo (modal), rola até o fim (margem de 4px)
  * e toca em "Li e aceito", que fecha o modal e marca a caixa.
  */
-export function TermoAceite({ termo, leuTudo, onLeuTudo, accepted, onAccepted, disabled, showError, autorizacao }: Props) {
+export function TermoAceite({ termo, leuTudo, onLeuTudo, accepted, onAccepted, disabled, showError, autorizacao, idPrefix = 'tcf' }: Props) {
   const [open, setOpen] = useState(false)
   const boxRef = useRef<HTMLDivElement>(null)
   const uid = useId()
@@ -66,17 +68,17 @@ export function TermoAceite({ termo, leuTudo, onLeuTudo, accepted, onAccepted, d
 
       <label className={`${styles.consent} ${!leuTudo ? styles.consentOff : ''}`}>
         <input
-          id="tcf-consent"
+          id={`${idPrefix}-consent`}
           type="checkbox"
           checked={accepted}
           disabled={disabled || !leuTudo}
           onChange={e => onAccepted(e.target.checked)}
-          aria-describedby={!leuTudo ? hintId : showError && !accepted ? 'tcf-consent-err' : undefined}
+          aria-describedby={!leuTudo ? hintId : showError && !accepted ? `${idPrefix}-consent-err` : undefined}
           aria-invalid={showError && !accepted ? true : undefined}
         />
         <span>
           Li e concordo com os{' '}
-          <button id="tcf-termo" type="button" className={styles.link} onClick={e => { e.preventDefault(); setOpen(true) }} disabled={disabled}>
+          <button id={`${idPrefix}-termo`} type="button" className={styles.link} onClick={e => { e.preventDefault(); setOpen(true) }} disabled={disabled}>
             {termo.titulo}
           </button>
         </span>
@@ -84,7 +86,7 @@ export function TermoAceite({ termo, leuTudo, onLeuTudo, accepted, onAccepted, d
 
       {!leuTudo && <p id={hintId} className={styles.hint}>Abra o termo e role até o fim para poder aceitar.</p>}
       {showError && !accepted && leuTudo && (
-        <span id="tcf-consent-err" className={styles.error} role="alert">Marque o aceite para continuar.</span>
+        <span id={`${idPrefix}-consent-err`} className={styles.error} role="alert">Marque o aceite para continuar.</span>
       )}
 
       <Modal

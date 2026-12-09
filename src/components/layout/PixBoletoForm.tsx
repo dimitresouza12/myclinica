@@ -3,11 +3,11 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuthStore } from '@/store/auth'
 import { supabase } from '@/lib/supabase'
 import { Icon } from '@/components/ui/Icon'
-import { Modal } from '@/components/ui/Modal'
 import { PhoneInput } from '@/components/ui/PhoneInput'
+import { useMediaQuery } from '@/hooks/useMediaQuery'
 import btn from '@/components/ui/button.module.css'
 import f from '@/components/ui/modalForm.module.css'
-import styles from './PaymentLateBanner.module.css'
+import cf from './TrialCardForm.module.css'
 import { onlyDigits } from '@/lib/numericFormat'
 import { phoneInputError } from '@/lib/phoneFormat'
 import { PLAN_CATALOG, getPlanEntry, isSellablePlan, type SellablePlan } from '@/lib/planCatalog'
@@ -17,18 +17,19 @@ import { formatBrl, formatDiaBr, maskCpfCnpj, cpfCnpjError, emailError, holderNa
 import { TERMO_VERSAO_PIX_BOLETO, montarTermoPixBoleto } from '@/lib/termoAssinatura'
 import { TermoAceite } from './TermoAceite'
 
-interface Result { firstDueDate: string; firstValue: number; fullValue: number; promo: boolean; invoiceUrl: string | null }
-interface ApiBody extends Partial<Omit<Result, 'invoiceUrl'>> { ok?: boolean; error?: string; code?: string; invoiceUrl?: string | null; subscriptionId?: string }
+export interface PixBoletoResult { firstDueDate: string; firstValue: number; fullValue: number; promo: boolean; invoiceUrl: string | null; subscriptionId: string | null }
+interface ApiBody { ok?: boolean; error?: string; code?: string; firstDueDate?: string; firstValue?: number; fullValue?: number; promo?: boolean; invoiceUrl?: string | null; subscriptionId?: string }
 
 type Field = 'holder' | 'cpf' | 'email' | 'phone'
 const ORDER: Field[] = ['holder', 'cpf', 'email', 'phone']
 
 /**
- * Assinatura por Pix ou boleto, sem cartão. A 1ª fatura vence na data combinada (janeiro, na campanha) e chega por
- * e-mail e WhatsApp; o acesso segue liberado até lá. Nada é cobrado agora.
+ * Formulário de assinatura por Pix ou boleto, sem cartão, para dentro do checkout. A 1ª fatura vence na data combinada
+ * (janeiro, na campanha) e chega por e-mail e WhatsApp; o acesso segue liberado até lá. Nada é cobrado agora.
  */
-export function PixBoletoModal({ onClose, plano }: { onClose: () => void; plano?: SellablePlan }) {
-  const { clinic, user, setSession } = useAuthStore()
+export function PixBoletoForm({ plano, onBack, onSuccess }: { plano?: SellablePlan; onBack: () => void; onSuccess: (r: PixBoletoResult) => void }) {
+  const { clinic } = useAuthStore()
+  const wide = useMediaQuery('(min-width: 900px)')
   const [shown, setShown] = useState<{ fullValue: number; firstValue: number; promo: boolean } | null>(null)
   const [holder, setHolder] = useState('')
   const [cpf, setCpf] = useState('')
@@ -39,7 +40,6 @@ export function PixBoletoModal({ onClose, plano }: { onClose: () => void; plano?
   const [submitted, setSubmitted] = useState(false)
   const [loading, setLoading] = useState(false)
   const [serverError, setServerError] = useState('')
-  const [done, setDone] = useState<Result | null>(null)
   const lock = useRef(false)
   const emailTouched = useRef(false)
 
@@ -89,7 +89,7 @@ export function PixBoletoModal({ onClose, plano }: { onClose: () => void; plano?
     setServerError('')
     if (hasErrors || !accepted) {
       const first = ORDER.find(k => errors[k])
-      const id = first ? `pbm-${first}` : (leuTudo ? 'tcf-consent' : 'tcf-termo')
+      const id = first ? `pbm-${first}` : (leuTudo ? 'pbm-consent' : 'pbm-termo')
       document.getElementById(id)?.focus()
       return
     }
@@ -107,13 +107,13 @@ export function PixBoletoModal({ onClose, plano }: { onClose: () => void; plano?
       })
       const data = await res.json().catch(() => ({})) as ApiBody
       if (res.ok && data.ok && data.firstDueDate) {
-        if (user) setSession({ ...clinic, plan, billingFirstDue: data.firstDueDate, asaasSubscriptionId: data.subscriptionId ?? clinic.asaasSubscriptionId }, user)
-        setDone({
+        onSuccess({
           firstDueDate: data.firstDueDate,
           firstValue: data.firstValue ?? base.firstValue,
           fullValue: data.fullValue ?? base.fullValue,
           promo: data.promo ?? base.promo,
           invoiceUrl: data.invoiceUrl ?? null,
+          subscriptionId: data.subscriptionId ?? null,
         })
         return
       }
@@ -134,81 +134,82 @@ export function PixBoletoModal({ onClose, plano }: { onClose: () => void; plano?
     }
   }
 
-  if (done) {
-    return (
-      <Modal open onClose={onClose} title="Assinatura criada">
-        <div className={styles.successHead}>
-          <span className={styles.successIcon} aria-hidden="true"><Icon name="checkCircle" size={26} /></span>
-          <div className={styles.successText}>
-            <p className={styles.desc}>
-              Seu acesso está liberado. A primeira fatura ({formatBrl(done.firstValue)}) vence em {formatDiaBr(done.firstDueDate)} e chega por e-mail e WhatsApp, com Pix e boleto.
-            </p>
-          </div>
-        </div>
-        <dl className={styles.successList}>
-          <div className={styles.successRow}><dt>Primeira fatura</dt><dd>{formatDiaBr(done.firstDueDate)}, {formatBrl(done.firstValue)}</dd></div>
-          <div className={styles.successRow}><dt>Depois</dt><dd>{formatBrl(done.fullValue)} por mês</dd></div>
-        </dl>
-        <div className={styles.modalActions}>
-          {done.invoiceUrl && (
-            <a className={`${btn.secondary} ${styles.block}`} href={done.invoiceUrl} target="_blank" rel="noopener noreferrer">Ver a primeira fatura</a>
-          )}
-          <button type="button" className={`${btn.primary} ${styles.block}`} onClick={onClose}>Concluir</button>
-        </div>
-      </Modal>
-    )
-  }
+  const termoUi = (
+    <TermoAceite
+      idPrefix="pbm"
+      termo={termo}
+      leuTudo={leuTudo}
+      onLeuTudo={setLeuTudo}
+      accepted={accepted}
+      onAccepted={setAccepted}
+      disabled={loading}
+      showError={submitted && !accepted}
+      autorizacao={`Contrato o plano ${getPlanEntry(plan).label} com fatura mensal por Pix ou boleto: primeira de ${formatBrl(base.firstValue)} em ${dueLabel} e depois ${formatBrl(base.fullValue)} por mês.`}
+    />
+  )
 
   return (
-    <Modal open onClose={onClose} title="Pagar por Pix ou boleto" size="md">
-      <form className={styles.planStep} onSubmit={handleSubmit} noValidate style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <p className={styles.desc}>
-          Hoje nada é cobrado e o acesso segue liberado. A primeira fatura de {formatBrl(base.firstValue)}
-          {base.promo ? ' (50% off)' : ''} vence em {dueLabel} e chega por e-mail e WhatsApp, com Pix e boleto.
-          Depois, {formatBrl(base.fullValue)} por mês. Não há débito automático.
-        </p>
+    <form className={cf.form} onSubmit={handleSubmit} noValidate>
+      <div className={cf.side}>
+        <section className={cf.timeline} aria-label="Resumo da cobrança">
+          <p className={cf.planoNome}>Plano {getPlanEntry(plan).label}</p>
+          <ol className={cf.steps}>
+            <li className={cf.step}><span className={cf.when}>Hoje</span><span className={cf.amount}>{formatBrl(0)}</span></li>
+            <li className={cf.step}>
+              <span className={cf.when}>{dueLabel}</span>
+              <span className={cf.amount}>{formatBrl(base.firstValue)}{base.promo && <span className={cf.promoBadge}>50% off</span>}</span>
+            </li>
+            <li className={cf.step}><span className={cf.when}>Depois</span><span className={cf.amount}>{formatBrl(base.fullValue)} por mês</span></li>
+          </ol>
+          <p className={cf.cancel}>Cancele quando quiser.</p>
+        </section>
+        <section className={cf.timeline} aria-label="Como funciona">
+          <p className={cf.planoNome}>Como funciona</p>
+          <p className={cf.cancel}>
+            A fatura chega por e-mail e WhatsApp, com Pix e boleto. Não há débito automático: pague até o vencimento para manter o acesso.
+          </p>
+        </section>
+        {wide && termoUi}
+      </div>
 
-        <div className={f.field}>
-          <label htmlFor="pbm-holder">Nome do titular</label>
-          <input id="pbm-holder" type="text" autoComplete="name" value={holder} onChange={e => setHolder(e.target.value.slice(0, 100))} {...a11y('holder')} disabled={loading} />
-          {show('holder')}
-        </div>
-        <div className={f.field}>
-          <label htmlFor="pbm-cpf">CPF ou CNPJ</label>
-          <input id="pbm-cpf" type="text" inputMode="numeric" autoComplete="off" placeholder="000.000.000-00" value={cpf} onChange={e => setCpf(maskCpfCnpj(e.target.value))} {...a11y('cpf')} disabled={loading} />
-          {show('cpf')}
-        </div>
-        <div className={f.field}>
-          <label htmlFor="pbm-email">E-mail</label>
-          <input id="pbm-email" type="email" inputMode="email" autoComplete="email" placeholder="voce@exemplo.com" value={email} onChange={e => { emailTouched.current = true; setEmail(e.target.value) }} {...a11y('email')} disabled={loading} />
-          {show('email')}
-        </div>
-        <div className={f.field}>
-          <label htmlFor="pbm-phone">Telefone (WhatsApp)</label>
-          <PhoneInput id="pbm-phone" value={phone} onChange={setPhone} {...a11y('phone')} disabled={loading} />
-          {show('phone')}
-        </div>
+      <div className={cf.main}>
+        <fieldset className={cf.group}>
+          <legend className={cf.legend}>Quem recebe a fatura</legend>
+          <div className={f.field}>
+            <label htmlFor="pbm-holder">Nome do titular</label>
+            <input id="pbm-holder" type="text" autoComplete="name" value={holder} onChange={e => setHolder(e.target.value.slice(0, 100))} {...a11y('holder')} disabled={loading} />
+            {show('holder')}
+          </div>
+          <div className={f.field}>
+            <label htmlFor="pbm-cpf">CPF ou CNPJ</label>
+            <input id="pbm-cpf" type="text" inputMode="numeric" autoComplete="off" placeholder="000.000.000-00" value={cpf} onChange={e => setCpf(maskCpfCnpj(e.target.value))} {...a11y('cpf')} disabled={loading} />
+            {show('cpf')}
+          </div>
+          <div className={f.field}>
+            <label htmlFor="pbm-email">E-mail</label>
+            <input id="pbm-email" type="email" inputMode="email" autoComplete="email" placeholder="voce@exemplo.com" value={email} onChange={e => { emailTouched.current = true; setEmail(e.target.value) }} {...a11y('email')} disabled={loading} />
+            {show('email')}
+          </div>
+          <div className={f.field}>
+            <label htmlFor="pbm-phone">Telefone (WhatsApp)</label>
+            <PhoneInput id="pbm-phone" value={phone} onChange={setPhone} {...a11y('phone')} disabled={loading} />
+            {show('phone')}
+          </div>
+        </fieldset>
 
-        <TermoAceite
-          termo={termo}
-          leuTudo={leuTudo}
-          onLeuTudo={setLeuTudo}
-          accepted={accepted}
-          onAccepted={setAccepted}
-          disabled={loading}
-          showError={submitted && !accepted}
-          autorizacao={`Contrato o plano ${getPlanEntry(plan).label} com fatura mensal por Pix ou boleto: primeira de ${formatBrl(base.firstValue)} em ${dueLabel} e depois ${formatBrl(base.fullValue)} por mês.`}
-        />
+        {!wide && termoUi}
 
         {serverError && <p className={f.error} role="alert">{serverError}</p>}
 
-        <div className={styles.modalActions}>
-          <button type="submit" className={`${btn.primary} ${styles.block}`} disabled={loading || !accepted} aria-busy={loading}>
-            {loading ? 'Processando...' : 'Confirmar assinatura'}
+        <div className={cf.actions}>
+          <button type="submit" className={`${btn.primary} ${cf.block}`} disabled={loading || !accepted} aria-busy={loading}>
+            {loading ? 'Processando...' : 'Assinar por Pix ou boleto'}
           </button>
-          <button type="button" className={`${btn.ghost} ${styles.block}`} onClick={onClose} disabled={loading}>Voltar</button>
+          <button type="button" className={`${btn.ghost} ${cf.block}`} onClick={onBack} disabled={loading}>
+            <Icon name="chevronLeft" size={16} /> Voltar
+          </button>
         </div>
-      </form>
-    </Modal>
+      </div>
+    </form>
   )
 }

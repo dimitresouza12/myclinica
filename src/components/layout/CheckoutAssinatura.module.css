@@ -1,0 +1,22 @@
+.metodo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px; }
+.metodoBtn {
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-inner);
+  background: var(--surface-1, transparent);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+  touch-action: manipulation;
+  text-align: center;
+}
+.metodoBtn:hover { border-color: var(--text-tertiary); }
+.metodoBtn:focus-visible { outline: 2px solid var(--brand-primary); outline-offset: 2px; }
+.metodoOn,
+.metodoOn:hover { border-color: var(--brand-primary); background: var(--brand-light); box-shadow: 0 0 0 1px var(--brand-primary); }
+@media (min-width: 900px) {
+  .metodo { max-width: 420px; margin-left: auto; }
+}
