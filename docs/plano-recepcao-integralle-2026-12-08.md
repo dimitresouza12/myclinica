@@ -74,5 +74,5 @@ Ordem: lotes A e B primeiro (rápidos, sem banco, sobem no mesmo dia), depois o 
 - Lotes A, B e C implementados no código local; migration `20261165_pagamento_recepcao.sql` aplicada em produção.
 - Verificado no navegador (conta QA, desktop): painel "Pagamentos a receber", modal com divisão PIX 60 + Dinheiro 40, gravação `payment_method='misto'` com `payment_parts`, Financeiro > Geral exibindo "Misto (PIX + Dinheiro)".
 - tsc limpo; vitest de pagamento e idade 10/10; eslint dos arquivos tocados sem problema novo (restam avisos e erros antigos de `agenda/page.tsx`).
-- Não verificado: login como recepção, celular, consulta com dois procedimentos.
+- Verificado em 2026-12-09: login como recepção (desktop e celular 375x812), divisão PIX + dinheiro, valor editado e agendamento sem valor. Não verificado: consulta com dois procedimentos. Commit 155bb57, sem deploy.
 - Sem commit, push ou deploy.
