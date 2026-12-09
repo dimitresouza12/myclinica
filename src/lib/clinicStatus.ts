@@ -76,3 +76,17 @@ export const CLINIC_STATUS_LABELS: Record<ComputedClinicStatus, string> = {
   suspended: 'Suspensa (atraso)',
   awaiting_first_charge: 'Aguardando 1ª cobrança',
 }
+
+/**
+ * Teste da clínica acabou e ela ainda não assinou: trial vencido, nunca pagou, sem atraso registrado e sem primeira
+ * cobrança combinada em curso. É a condição do modal de "teste encerrado" (PaymentLateBanner) e de suprimir os
+ * modais de boas-vindas no dashboard.
+ */
+export function bloqueioDeTeste(
+  clinic: { trialEndsAt?: string | null; billingPaid?: boolean | null; billingOverdueSince?: string | null; billingFirstDue?: string | null },
+  now: Date = new Date(),
+): boolean {
+  const trialExpired = !!clinic.trialEndsAt && now.getTime() > new Date(clinic.trialEndsAt).getTime()
+  const neverPaid = !clinic.billingPaid && !clinic.billingOverdueSince
+  return trialExpired && neverPaid && !primeiraCobrancaCombinada({ billing_first_due: clinic.billingFirstDue, billing_paid: clinic.billingPaid }, now)
+}

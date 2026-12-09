@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import dynamic from 'next/dynamic'
 import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '@/store/auth'
+import { bloqueioDeTeste } from '@/lib/clinicStatus'
 import { supabase } from '@/lib/supabase'
 import { formatCurrency, formatCurrencyCompact } from '@/lib/utils'
 import { syncLeadAppointments } from '@/lib/sync-leads'
@@ -207,6 +208,8 @@ function buildInsights(params: {
 
 function DashboardContent() {
   const { clinic, user } = useAuthStore()
+  // teste acabou: o modal de plano do PaymentLateBanner é o único que aparece
+  const testeAcabou = !!clinic && bloqueioDeTeste(clinic)
   const [hideValues, setHideValues] = useState(false)
   const [confirmingId, setConfirmingId] = useState<string | null>(null)
   const [period, setPeriod] = useState<Period>('semana')
@@ -363,9 +366,9 @@ function DashboardContent() {
             : <span>Peça ao administrador para reconectar em Configurações.</span>}
         </div>
       )}
-      <OnboardingModal procedures={procedures} patientsCount={stats.totalPatients} />
+      {!testeAcabou && <OnboardingModal procedures={procedures} patientsCount={stats.totalPatients} />}
       {!loading && <OnboardingChecklist procedures={procedures} patientsCount={stats.totalPatients} />}
-      <WelcomeModal />
+      {!testeAcabou && <WelcomeModal />}
 
       <div className={styles.grid} aria-busy={loading}>
         <section className={styles.hero}>

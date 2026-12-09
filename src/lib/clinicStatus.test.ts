@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { computeClinicStatus, primeiraCobrancaCombinada, primeiraCobrancaVencida, CLINIC_STATUS_LABELS } from './clinicStatus'
+import { computeClinicStatus, primeiraCobrancaCombinada, primeiraCobrancaVencida, bloqueioDeTeste, CLINIC_STATUS_LABELS } from './clinicStatus'
 
 const DAY = 86_400_000
 const future = (ms = DAY) => new Date(Date.now() + ms).toISOString()
@@ -154,5 +154,26 @@ describe('primeiraCobrancaVencida', () => {
   })
   it('timestamp completo em billing_first_due também vale', () => {
     expect(primeiraCobrancaVencida({ billing_first_due: '2027-01-15T00:00:00+00:00', billing_paid: false }, noon('2027-01-18'))).toBe(true)
+  })
+})
+
+describe('bloqueioDeTeste', () => {
+  it('trial vencido, nunca pagou → true', () => {
+    expect(bloqueioDeTeste({ trialEndsAt: past(), billingPaid: false })).toBe(true)
+  })
+  it('trial no futuro → false', () => {
+    expect(bloqueioDeTeste({ trialEndsAt: future(), billingPaid: false })).toBe(false)
+  })
+  it('já pagou → false', () => {
+    expect(bloqueioDeTeste({ trialEndsAt: past(), billingPaid: true })).toBe(false)
+  })
+  it('com atraso registrado → false (é caso de atraso, não de teste)', () => {
+    expect(bloqueioDeTeste({ trialEndsAt: past(), billingPaid: false, billingOverdueSince: past() })).toBe(false)
+  })
+  it('primeira cobrança combinada em curso → false', () => {
+    expect(bloqueioDeTeste({ trialEndsAt: past(2 * DAY), billingPaid: false, billingFirstDue: new Date().toISOString().slice(0, 10) })).toBe(false)
+  })
+  it('sem trial → false', () => {
+    expect(bloqueioDeTeste({ trialEndsAt: null })).toBe(false)
   })
 })
