@@ -15,6 +15,7 @@ import { useTeamChannels, useTeamChatEnabled, useTeamChatRealtime, useTeamPresen
 import { userRoleLabel, userInitials } from '@/lib/roleLabel'
 import { CLINIC_TYPE_LABELS } from '@/lib/specialtyConfig'
 import { logout } from '@/lib/logout'
+import { primeiraCobrancaCombinada } from '@/lib/clinicStatus'
 import { useDemoPicker } from '@/store/demoPicker'
 import { useMediaQuery } from '@/hooks/useMediaQuery'
 import { useSidebarRail } from '@/hooks/useSidebarRail'
@@ -135,7 +136,11 @@ export function AppSidebar({ clinic, user, mobileOpen = false, onMobileClose }: 
   const initials = userInitials(user.displayName)
 
   // Aviso de período de teste: só para clínica em teste e que ainda não assinou
-  const trialDaysLeft = clinic.status === 'trial' && !clinic.billingPaid && clinic.trialEndsAt
+  // (cartão cadastrado ou 1ª cobrança combinada contam como assinou: o acesso já está liberado)
+  const jaAssinou = clinic.billingPaid
+    || !!clinic.asaasSubscriptionId
+    || primeiraCobrancaCombinada({ billing_first_due: clinic.billingFirstDue ?? null, billing_paid: clinic.billingPaid }, new Date(now))
+  const trialDaysLeft = clinic.status === 'trial' && !jaAssinou && clinic.trialEndsAt
     ? Math.max(0, Math.ceil((new Date(clinic.trialEndsAt).getTime() - now) / 86_400_000))
     : null
 
