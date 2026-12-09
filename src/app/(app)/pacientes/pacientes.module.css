@@ -98,3 +98,8 @@
 @media (max-width: 480px) {
   .stats { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* celular: o nome do paciente ganha área de toque de ~44px sem mudar o layout (margem negativa compensa o respiro) */
+@media (max-width: 768px) {
+  .name { padding-block: 10px; margin-block: -10px; }
+}

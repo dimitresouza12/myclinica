@@ -101,3 +101,9 @@
   .item { flex-direction: column; align-items: flex-start; gap: 2px; padding: 0.7rem 0.875rem; min-height: 44px; }
   .itemName { max-width: 100%; }
 }
+
+/* celular: a caixa toda é alvo de toque de 44px; o campo ocupa a altura inteira (antes só o miolo de 19px focava) */
+@media (max-width: 768px) {
+  .inputWrap { min-height: 44px; padding-block: 0; }
+  .input { align-self: stretch; }
+}
