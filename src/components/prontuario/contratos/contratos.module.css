@@ -31,3 +31,6 @@
   .row { flex-direction: column; align-items: stretch; }
   .rowActions { justify-content: flex-start; }
 }
+.pickList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.pickRow { width: 100%; min-height: 44px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 12px; text-align: left; background: var(--surface-2); border: 1px solid var(--surface-line); border-radius: var(--radius-inner); color: var(--text-primary); font: inherit; font-size: 0.9rem; cursor: pointer; touch-action: manipulation; }
+.pickRow:hover { border-color: var(--border-color); }

@@ -1,8 +1,10 @@
 'use client'
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '@/store/auth'
+import { usePermissions } from '@/hooks/usePermissions'
+import { Icon } from '@/components/ui/Icon'
 import { PermissionGuard } from '@/components/ui/PermissionGuard'
 import { PageHeader } from '@/components/ui/PageHeader'
 import { Card } from '@/components/ui/Card'
@@ -13,6 +15,7 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import btn from '@/components/ui/button.module.css'
 import { listContracts } from '@/components/prontuario/contratos/contratosApi'
 import { ContratoBadge } from '@/components/prontuario/contratos/ContratoBadge'
+import { NovoContratoClinica } from '@/components/prontuario/contratos/NovoContratoClinica'
 import { hojeBrasil } from '@/lib/brasilDate'
 import { formatDateBr } from '@/lib/documentos/campos'
 import { formatCurrency } from '@/lib/utils'
@@ -24,6 +27,9 @@ type StatusFilter = ContractStatus | 'todos'
 
 function ContratosContent() {
   const clinic = useAuthStore(s => s.clinic)
+  const queryClient = useQueryClient()
+  const { canEdit } = usePermissions('prontuario')
+  const [novoOpen, setNovoOpen] = useState(false)
   const today = hojeBrasil()
   const [status, setStatus] = useState<StatusFilter>('todos')
   const [query, setQuery] = useState('')
@@ -48,7 +54,11 @@ function ContratosContent() {
 
   return (
     <div className={styles.page}>
-      <PageHeader title="Contratos" subtitle="Contratos de todos os pacientes da clínica, com o estado de cada um. Para criar ou enviar um contrato, abra o prontuário do paciente." />
+      <PageHeader
+        title="Contratos"
+        subtitle="Contratos de todos os pacientes da clínica, com o estado de cada um."
+        actions={canEdit && <button type="button" className={btn.primary} onClick={() => setNovoOpen(true)} disabled={unavailable}><Icon name="plus" size={14} /> Novo contrato</button>}
+      />
 
       <Card>
         <div className={styles.toolbar}>
@@ -75,7 +85,7 @@ function ContratosContent() {
           <EmptyState
             icon="receipt"
             title={contracts.length === 0 ? 'Nenhum contrato ainda' : 'Nenhum contrato neste filtro'}
-            description={contracts.length === 0 ? 'Abra o prontuário de um paciente, aba Documentos e contratos, para criar o primeiro.' : 'Mude o estado, a busca ou desligue o filtro de vencimento.'}
+            description={contracts.length === 0 ? 'Use o botão Novo contrato para criar o primeiro: você escolhe o paciente e o modelo.' : 'Mude o estado, a busca ou desligue o filtro de vencimento.'}
           />
         )}
         <div className={styles.list} style={{ padding: filtered.length ? '0 16px' : 0 }}>
@@ -103,6 +113,15 @@ function ContratosContent() {
           })}
         </div>
       </Card>
+
+      {novoOpen && (
+        <NovoContratoClinica
+          onClose={() => setNovoOpen(false)}
+          onChanged={() => {
+            void queryClient.invalidateQueries({ queryKey: ['contratos-clinica'] })
+          }}
+        />
+      )}
     </div>
   )
 }
