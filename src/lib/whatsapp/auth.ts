@@ -35,6 +35,36 @@ export async function requireClinicAdmin(req: Request): Promise<ClinicAdminCtx |
   return { clinicId: row.clinic_id as string, userId: user.id }
 }
 
+export interface ClinicConnectorCtx extends ClinicAdminCtx { isAdmin: boolean }
+
+/**
+ * Autoriza quem pode CONECTAR o WhatsApp da clínica: admin, superadmin e recepção (quem fica no balcão
+ * e vê a conexão cair primeiro). Desconectar uma conexão ativa, configurações e teste continuam só do
+ * admin (`requireClinicAdmin`). A clínica vem sempre da linha do usuário em clinic_users.
+ */
+export async function requireClinicConnector(req: Request): Promise<ClinicConnectorCtx | NextResponse> {
+  const header = req.headers.get('authorization')
+  if (!header?.startsWith('Bearer ')) {
+    return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
+  }
+  const admin = getAdminClient()
+  const { data: { user }, error } = await admin.auth.getUser(header.slice(7))
+  if (error || !user) return NextResponse.json({ error: 'Não autorizado' }, { status: 401 })
+
+  const { data: row } = await admin
+    .from('clinic_users')
+    .select('clinic_id, role, is_superadmin')
+    .eq('user_id', user.id)
+    .eq('is_active', true)
+    .maybeSingle()
+
+  const isAdmin = row?.role === 'admin' || !!row?.is_superadmin
+  if (!row?.clinic_id || (!isAdmin && row.role !== 'recepcao')) {
+    return NextResponse.json({ error: 'Somente o administrador ou a recepção da clínica pode conectar o WhatsApp' }, { status: 403 })
+  }
+  return { clinicId: row.clinic_id as string, userId: user.id, isAdmin }
+}
+
 export interface ModuleCtx extends ClinicAdminCtx { userName: string }
 
 /**

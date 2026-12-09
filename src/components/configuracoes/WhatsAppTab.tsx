@@ -29,6 +29,7 @@ export function WhatsAppTab() {
   const qc = useQueryClient()
   const clinicId = useAuthStore(s => s.clinic?.id)
   const isDemo = useAuthStore(s => s.clinic?.demoMode === true)
+  const isAdmin = useAuthStore(s => s.user?.role === 'admin' || s.user?.isSuperAdmin === true)
   const [conn, setConn] = useState<Connection | null>(null)
   const [qr, setQr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -144,12 +145,12 @@ export function WhatsAppTab() {
               <strong>Conectado</strong>
               <span>{conn?.phone ? formatBrPhone(conn.phone) : 'Número da clínica'}</span>
             </div>
-            {!confirmingDisconnect && (
+            {isAdmin && !confirmingDisconnect && (
               <button className={styles.btnGhost} onClick={() => setConfirmingDisconnect(true)} disabled={isDemo} aria-describedby={isDemo ? 'wa-demo-note' : undefined}>Desconectar</button>
             )}
           </div>
 
-          {confirmingDisconnect && (
+          {isAdmin && confirmingDisconnect && (
             <div className={styles.confirmBox}>
               <p>Desconectar agora? As confirmações automáticas param até a clínica conectar de novo.</p>
               <div className={styles.row}>
@@ -161,7 +162,7 @@ export function WhatsAppTab() {
             </div>
           )}
 
-          <form className={styles.testBox} onSubmit={handleTest}>
+          {isAdmin && <form className={styles.testBox} onSubmit={handleTest}>
             <label htmlFor="wa-test-number" className={styles.label}>Enviar uma mensagem de teste</label>
             <p className={styles.hint}>Digite o seu próprio número para conferir se a mensagem chega.</p>
             <div className={styles.row}>
@@ -178,7 +179,7 @@ export function WhatsAppTab() {
             {testMsg && (
               <p className={testMsg.ok ? styles.ok : styles.error} role="status">{testMsg.text}</p>
             )}
-          </form>
+          </form>}
         </>
       )}
 
@@ -224,13 +225,13 @@ export function WhatsAppTab() {
         <ul>
           <li>Esta conexão usa o WhatsApp Web, uma integração não oficial. Use o número que a clínica já usa com os pacientes.</li>
           <li>Mantenha o celular com internet. Se ele ficar muito tempo desligado, a conexão cai e é preciso ler o QR code de novo.</li>
-          <li>Você pode desconectar quando quiser, aqui mesmo.</li>
+          {isAdmin && <li>Você pode desconectar quando quiser, aqui mesmo.</li>}
         </ul>
       </div>
     </div>
 
-    {conn && <WhatsAppSettingsForm connected={status === 'conectado'} demo={isDemo} />}
-    {conn && <WhatsAppHistory />}
+    {isAdmin && conn && <WhatsAppSettingsForm connected={status === 'conectado'} demo={isDemo} />}
+    {isAdmin && conn && <WhatsAppHistory />}
     </div>
   )
 }

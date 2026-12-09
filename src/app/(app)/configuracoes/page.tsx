@@ -122,6 +122,8 @@ function ConfiguracoesContent() {
   // Inclui isSuperAdmin — igual a usePermissions.ts e AppSidebar.tsx.
   // Sem isso, um superadmin não via a aba Auditoria aqui.
   const isAdmin = user?.role === 'admin' || user?.isSuperAdmin
+  // a recepção também conecta o WhatsApp (o resto da aba é só do admin)
+  const canWhatsapp = isAdmin || user?.role === 'recepcao'
   type NavItem = { key: typeof tab; label: string; hint: string; icon: IconName }
   const navGroups: { title: string; items: NavItem[] }[] = [
     {
@@ -137,8 +139,8 @@ function ConfiguracoesContent() {
       title: 'Assinatura e conexões',
       items: [
         { key: 'plano', label: 'Plano', hint: 'Assinatura e pagamentos', icon: 'receipt' },
-        { key: 'integracoes', label: 'Integrações', hint: isAdmin ? 'WhatsApp e Google Calendar' : 'Google Calendar', icon: 'swap' },
-        ...(isAdmin ? [{ key: 'whatsapp' as const, label: 'WhatsApp', hint: 'Número e confirmações', icon: 'chat' as const }] : []),
+        { key: 'integracoes', label: 'Integrações', hint: canWhatsapp ? 'WhatsApp e Google Calendar' : 'Google Calendar', icon: 'swap' },
+        ...(canWhatsapp ? [{ key: 'whatsapp' as const, label: 'WhatsApp', hint: isAdmin ? 'Número e confirmações' : 'Conectar o número', icon: 'chat' as const }] : []),
       ],
     },
     {
@@ -464,9 +466,9 @@ function ConfiguracoesContent() {
 
       {tab === 'agendamento-online' && isAdmin && <AgendamentoOnlineTab />}
 
-      {tab === 'whatsapp' && isAdmin && <WhatsAppTab />}
+      {tab === 'whatsapp' && canWhatsapp && <WhatsAppTab />}
 
-      {tab === 'integracoes' && isAdmin && (
+      {tab === 'integracoes' && canWhatsapp && (
       <div className={styles.card}>
         <div className={styles.gcalHeader}>
           <div>
@@ -655,6 +657,7 @@ export default function ConfiguracoesPage() {
 function ConfiguracoesGate() {
   const router = useRouter()
   const searchParams = useSearchParams()
+  const user = useAuthStore(s => s.user)
   const { canView, loaded, error } = usePermissions('configuracoes')
   const redirectToAccount = searchParams.get('tab') === 'conta' && loaded && !error && !canView
   const redirectToTeam = searchParams.get('tab') === 'equipe'
@@ -663,5 +666,8 @@ function ConfiguracoesGate() {
     else if (redirectToTeam) router.replace('/equipe')
   }, [redirectToAccount, redirectToTeam, router])
   if (redirectToAccount || redirectToTeam) return null
+  // a recepção conecta o WhatsApp mesmo sem o módulo Configurações (o link "Reconectar" de Mensagens cai aqui)
+  const soWhatsapp = searchParams.get('tab') === 'whatsapp' && user?.role === 'recepcao' && loaded && !error && !canView
+  if (soWhatsapp) return <div className={styles.page}><WhatsAppTab /></div>
   return <PermissionGuard module="configuracoes"><ConfiguracoesContent /></PermissionGuard>
 }

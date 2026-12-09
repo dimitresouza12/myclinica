@@ -9,7 +9,7 @@ vi.mock('@/lib/supabaseAdmin', () => ({
     from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { demo_mode: demoRead.value }, error: null }) }) }) }),
   }),
 }))
-vi.mock('@/lib/whatsapp/auth', () => ({ requireClinicAdmin: vi.fn(async () => ({ clinicId: 'c1', userId: 'u1' })) }))
+vi.mock('@/lib/whatsapp/auth', () => ({ requireClinicConnector: vi.fn(async () => ({ clinicId: 'c1', userId: 'u1', isAdmin: true })) }))
 vi.mock('@/lib/whatsapp/connection', () => ({ startConnection }))
 
 import { POST } from './route'
