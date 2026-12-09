@@ -80,6 +80,12 @@ describe('POST /api/asaas/assinatura-cartao', () => {
     expect(asaas().post).not.toHaveBeenCalled()
   })
 
+  it('403 para recepção, antes de qualquer chamada ao Asaas', async () => {
+    h.session = { ...(h.session as object), role: 'recepcao' }
+    const res = await POST(req(body()))
+    expect(res.status).toBe(403)
+  })
+
   it('503 sem chamar nada quando não é produção e o Asaas não está em sandbox', async () => {
     vi.stubEnv('ASAAS_ENV', '')
     const res = await POST(req(body()))

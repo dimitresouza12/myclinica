@@ -28,6 +28,9 @@ export async function POST(req: Request) {
   // Cobrança é da clínica do usuário logado (ou de qualquer uma, se superadmin): sem sessão não gera link.
   const session = await requireSession(req)
   if (session instanceof NextResponse) return session
+  if (session.role !== 'admin' && !session.isSuperadmin) {
+    return NextResponse.json({ error: 'Somente o administrador da clínica pode fazer isto.' }, { status: 403 })
+  }
 
   try {
     const { clinicId, clinicName, plan: planOverride } = await req.json()

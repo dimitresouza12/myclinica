@@ -45,6 +45,13 @@ describe('POST /api/asaas/checkout', () => {
     expect((await POST(req({ clinicId: CLINIC }))).status).toBe(401)
   })
 
+  it('403 para recepção: só o admin da clínica abre checkout', async () => {
+    h.session = { userId: 'u2', clinicId: CLINIC, role: 'recepcao', isSuperadmin: false, displayName: null, email: null }
+    const res = await POST(req({ clinicId: CLINIC }))
+    expect(res.status).toBe(403)
+    expect(post()).not.toHaveBeenCalled()
+  })
+
   it('sem assinatura no cartão: segue o fluxo antigo (cria payment link)', async () => {
     const res = await POST(req({ clinicId: CLINIC }))
     expect(await res.json()).toEqual({ url: 'https://www.asaas.com/c/link_1' })

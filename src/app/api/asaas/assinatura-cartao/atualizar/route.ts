@@ -33,6 +33,9 @@ interface AsaasPay { id?: string; status?: string; dueDate?: string; deleted?: b
 export async function POST(req: Request) {
   const session = await requireSession(req)
   if (session instanceof NextResponse) return session
+  if (session.role !== 'admin' && !session.isSuperadmin) {
+    return NextResponse.json({ error: 'Somente o administrador da clínica pode fazer isto.' }, { status: 403 })
+  }
   if (!ambienteAsaasPermitido()) return NextResponse.json({ error: 'Asaas sandbox não configurado' }, { status: 503 })
 
   let raw: unknown
