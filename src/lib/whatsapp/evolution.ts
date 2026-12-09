@@ -24,6 +24,26 @@ function config() {
   return { url, key }
 }
 
+/**
+ * Converte uma resposta de erro da Evolution em EvolutionError. Com a sessão do WhatsApp caída, a
+ * Evolution responde HTTP 400 com o motivo real (428 "Connection Closed") dentro de `output`:
+ * isso é a clínica desconectada, tratada como 404 (a instância não está de pé), para o envio
+ * marcar a clínica como desconectada em vez de falhar o aviso do paciente.
+ */
+export function evolutionErrorFrom(status: number, data: unknown): EvolutionError {
+  const d = data as {
+    response?: { message?: unknown }; message?: unknown
+    output?: { statusCode?: unknown; payload?: { message?: unknown } }
+  } | null
+  const inner = d?.output?.statusCode
+  const innerMsg = d?.output?.payload?.message
+  if (inner === 428 || (typeof innerMsg === 'string' && /connection closed/i.test(innerMsg))) {
+    return new EvolutionError('WhatsApp desconectado', 404)
+  }
+  const detail = d?.response?.message ?? d?.message
+  return new EvolutionError(typeof detail === 'string' ? detail : `Evolution respondeu ${status}`, status)
+}
+
 async function evo<T>(path: string, init: { method?: string; body?: unknown; timeoutMs?: number } = {}): Promise<T> {
   const { url, key } = config()
   const ctrl = new AbortController()
@@ -39,11 +59,7 @@ async function evo<T>(path: string, init: { method?: string; body?: unknown; tim
     const text = await res.text()
     let data: unknown = null
     try { data = text ? JSON.parse(text) : null } catch { /* resposta não-JSON */ }
-    if (!res.ok) {
-      const msg = (data as { response?: { message?: unknown }; message?: unknown } | null)
-      const detail = msg?.response?.message ?? msg?.message
-      throw new EvolutionError(typeof detail === 'string' ? detail : `Evolution respondeu ${res.status}`, res.status)
-    }
+    if (!res.ok) throw evolutionErrorFrom(res.status, data)
     return data as T
   } catch (e) {
     if (e instanceof EvolutionError) throw e

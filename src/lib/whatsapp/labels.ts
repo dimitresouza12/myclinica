@@ -16,7 +16,7 @@ export const ERROR_LABEL: Record<string, string> = {
   sem_whatsapp: 'Número sem WhatsApp',
   interrompido: 'Envio interrompido',
   tentar_novamente: 'WhatsApp não respondeu, vai tentar de novo',
-  whatsapp_desconectado: 'WhatsApp desconectado',
+  whatsapp_desconectado: 'WhatsApp da clínica desconectado. Reconecte em Configurações',
 }
 
 export type Tone = 'ok' | 'warn' | 'info' | 'bad' | 'muted'
