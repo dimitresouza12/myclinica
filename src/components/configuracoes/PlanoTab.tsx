@@ -7,12 +7,15 @@ import { IntegerInput } from '@/components/ui/NumericInput'
 import { PLAN_CATALOG, PUBLIC_PLANS, getPlanEntry } from '@/lib/planCatalog'
 import { CARD_BRAND_LABELS, formatBrl, formatDiaBr, normalizeCardBrand } from '@/lib/cartaoCheckout'
 import { CheckoutCartaoModal } from '@/components/layout/CheckoutCartaoModal'
+import { PixBoletoModal } from '@/components/layout/PixBoletoModal'
 import { AssinarEscolha } from './AssinarEscolha'
 import type { PublicPlan } from '@/lib/planCatalog'
 import { avisoPromo, podeAssinarAgora, situacaoDoPlano } from './planoResumo'
 import styles from './PlanoTab.module.css'
 
-interface Cobranca { dueDate: string; paidAt: string | null; value: number; situacao: 'paga' | 'pendente' | 'atrasada' | 'outra' }
+interface Cobranca { dueDate: string; paidAt: string | null; value: number; situacao: 'paga' | 'pendente' | 'atrasada' | 'outra'; url?: string | null }
+interface FaturaAberta { dueDate: string; value: number | null; overdue: boolean; url: string }
+type Metodo = 'cartao' | 'pix_boleto' | null
 interface Resumo {
   hasSubscription: boolean
   plan: string
@@ -24,6 +27,8 @@ interface Resumo {
   nextDueDate: string | null
   paid: boolean
   card: { brand: string | null; last4: string | null } | null
+  method?: Metodo
+  openInvoice?: FaturaAberta | null
   payments: Cobranca[]
   asaas: 'ok' | 'sem_assinatura' | 'indisponivel'
 }
@@ -44,6 +49,10 @@ export function PlanoTab({ clinic }: { clinic: AuthClinic }) {
   const [busy, setBusy] = useState(false)
   const [checkoutOpen, setCheckoutOpen] = useState(false)
   const [escolhaOpen, setEscolhaOpen] = useState(false)
+  const [pixOpen, setPixOpen] = useState(false)
+  const [confirmaPix, setConfirmaPix] = useState(false)
+  const [faturaLink, setFaturaLink] = useState<string | null>(null)
+  const [okMsg, setOkMsg] = useState('')
   const [planoCheckout, setPlanoCheckout] = useState<PublicPlan | undefined>(undefined)
   const [actionError, setActionError] = useState('')
   const [showUpgrade, setShowUpgrade] = useState(false)
@@ -71,6 +80,7 @@ export function PlanoTab({ clinic }: { clinic: AuthClinic }) {
     billingOverdueSince: clinic.billingOverdueSince,
     billingFirstDue: clinic.billingFirstDue ?? null,
     asaasSubscriptionId: clinic.asaasSubscriptionId,
+    metodo: resumo?.method ?? null,
   })
   const podeAssinar = podeAssinarAgora({
     trialEndsAt: clinic.trialEndsAt, billingPaid: clinic.billingPaid, billingOverdueSince: clinic.billingOverdueSince,
@@ -87,12 +97,12 @@ export function PlanoTab({ clinic }: { clinic: AuthClinic }) {
   const proxima = resumo?.nextDueDate ?? clinic.nextBillingDate ?? firstDue
   const proximoValor = clinic.billingPaid ? fullValue : (resumo?.firstValue ?? fullValue)
 
-  async function postBilling(action: 'change_due_day', extra: object = {}) {
+  async function postBilling(action: 'change_due_day' | 'anticipate' | 'switch_to_pix_boleto', extra: object = {}) {
     const res = await fetch('/api/asaas/billing-action', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ clinicId: clinic.id, action, ...extra }),
     })
-    return res.json() as Promise<{ url?: string; ok?: boolean; error?: string; message?: string; nextDueDate?: string }>
+    return res.json() as Promise<{ url?: string; ok?: boolean; error?: string; message?: string; nextDueDate?: string; invoiceUrl?: string | null }>
   }
 
   // Preço combinado (congelado) não entra na tabela de contratos: segue direto para o cartão.
@@ -102,6 +112,28 @@ export function PlanoTab({ clinic }: { clinic: AuthClinic }) {
     if (precoCombinado) { setPlanoCheckout(undefined); setCheckoutOpen(true) } else setEscolhaOpen(true)
   }
   function handleRegularizar() { setActionError(''); setPlanoCheckout(undefined); setCheckoutOpen(true) }
+
+  async function handleAntecipar() {
+    setBusy(true); setActionError(''); setOkMsg(''); setFaturaLink(null)
+    try {
+      const data = await postBilling('anticipate')
+      if (data.url) setFaturaLink(data.url)
+      else setActionError(data.error ?? 'Não foi possível abrir a fatura agora.')
+    } catch { setActionError('Erro de conexão. Tente novamente.') } finally { setBusy(false) }
+  }
+
+  async function handleTrocarParaPix() {
+    setBusy(true); setActionError(''); setOkMsg(''); setFaturaLink(null)
+    try {
+      const data = await postBilling('switch_to_pix_boleto')
+      if (data.ok) {
+        setConfirmaPix(false)
+        setOkMsg('Pronto. A partir de agora você recebe a fatura por e-mail e WhatsApp, com Pix e boleto.')
+        if (data.invoiceUrl) setFaturaLink(data.invoiceUrl)
+        carregar()
+      } else setActionError(data.error ?? 'Não foi possível trocar a forma de pagamento agora.')
+    } catch { setActionError('Erro de conexão. Tente novamente.') } finally { setBusy(false) }
+  }
 
   async function handleChangeDueDay() {
     const day = parseInt(dueDayInput, 10)
@@ -130,15 +162,17 @@ export function PlanoTab({ clinic }: { clinic: AuthClinic }) {
   return (
     <div className={styles.stack}>
       {checkoutOpen && <CheckoutCartaoModal plano={planoCheckout} onClose={() => { setCheckoutOpen(false); carregar() }} />}
+      {pixOpen && <PixBoletoModal plano={planoCheckout} onClose={() => { setPixOpen(false); carregar() }} />}
       {escolhaOpen && (
         <AssinarEscolha
           clinic={clinic}
           onClose={() => setEscolhaOpen(false)}
           onCartao={plano => { setEscolhaOpen(false); setPlanoCheckout(plano); setCheckoutOpen(true) }}
+          onPixBoleto={plano => { setEscolhaOpen(false); setPlanoCheckout(plano); setPixOpen(true) }}
           onContratoConcluido={() => { setEscolhaOpen(false); carregar() }}
         />
       )}
-      {/* 1. Situação */}
+      {/* 1. Situação + fatura em aberto */}
       <section className={styles.card} aria-labelledby="pl-sit">
         <div className={styles.head}>
           <h2 id="pl-sit" className={styles.title}>Plano e faturamento</h2>
@@ -147,6 +181,17 @@ export function PlanoTab({ clinic }: { clinic: AuthClinic }) {
           </span>
         </div>
         <p className={styles.sub}>{situacao.frase}</p>
+        {resumo?.openInvoice && (
+          <div className={`${styles.invoice} ${resumo.openInvoice.overdue ? styles.invoiceBad : ''}`}>
+            <div className={styles.invoiceTxt}>
+              <strong>{resumo.openInvoice.overdue ? 'Fatura em atraso' : 'Fatura em aberto'}</strong>
+              <span>
+                {resumo.openInvoice.value != null ? `${formatBrl(resumo.openInvoice.value)}, ` : ''}vencimento {formatDiaBr(resumo.openInvoice.dueDate)}
+              </span>
+            </div>
+            <a className={styles.btn} href={resumo.openInvoice.url} target="_blank" rel="noopener noreferrer">Pagar agora</a>
+          </div>
+        )}
       </section>
 
       {/* 2. Cobrança */}
@@ -179,9 +224,9 @@ export function PlanoTab({ clinic }: { clinic: AuthClinic }) {
         )}
       </section>
 
-      {/* 3. Cartão */}
+      {/* 3. Forma de pagamento */}
       <section className={styles.card} aria-labelledby="pl-card">
-        <h2 id="pl-card" className={styles.title}>Cartão de crédito</h2>
+        <h2 id="pl-card" className={styles.title}>Forma de pagamento</h2>
         {loading && !resumo ? (
           <div aria-busy="true"><div className={styles.skel} style={{ width: '40%' }} /></div>
         ) : loadError ? (
@@ -189,23 +234,102 @@ export function PlanoTab({ clinic }: { clinic: AuthClinic }) {
             <p className={styles.msgErr}><Icon name="alert" size={13} /> Não foi possível carregar os dados da assinatura.</p>
             <button type="button" className={styles.btnGhost} onClick={() => { setLoading(true); setLoadError(false); carregar() }}>Tentar de novo</button>
           </div>
-        ) : resumo?.card ? (
-          <div className={styles.cardLine}>
-            <span className={styles.cardChip}>{marca ?? 'Cartão'} final {resumo.card.last4 ?? '----'}</span>
-            <button type="button" className={styles.btnGhost} onClick={handleRegularizar}>Trocar cartão</button>
-          </div>
-        ) : resumo?.hasSubscription ? (
-          <p className={styles.sub}>
-            {resumo.asaas === 'indisponivel'
-              ? 'Seu cartão está cadastrado, mas não conseguimos consultar os detalhes agora. Tente de novo em instantes.'
-              : 'Seu cartão está cadastrado.'}
-          </p>
+        ) : !resumo?.hasSubscription ? (
+          <>
+            <p className={styles.sub}>Nenhuma forma de pagamento cadastrada. Escolha como prefere pagar: cartão de crédito ou fatura por Pix e boleto.</p>
+            {podeAssinar && (
+              <div className={styles.actions}>
+                <button type="button" className={styles.btn} onClick={handleSubscribe} disabled={busy}>Escolher prazo e assinar</button>
+                <button type="button" className={styles.btnGhost} onClick={() => { setActionError(''); setPlanoCheckout(undefined); setPixOpen(true) }} disabled={busy}>Pagar por Pix ou boleto</button>
+              </div>
+            )}
+          </>
+        ) : resumo.method === 'pix_boleto' ? (
+          <>
+            <div className={styles.cardLine}>
+              <span className={styles.cardChip}>Pix ou boleto</span>
+            </div>
+            <p className={styles.sub}>Todo mês você recebe a fatura por e-mail e WhatsApp, com Pix e boleto. O pagamento não é automático: pague até o vencimento para manter o acesso.</p>
+            <div className={styles.actions}>
+              <button type="button" className={styles.btnGhost} onClick={handleRegularizar} disabled={busy}>Pagar com cartão (cobrança automática)</button>
+            </div>
+          </>
         ) : (
-          <p className={styles.sub}>Nenhum cartão cadastrado.</p>
+          <>
+            <div className={styles.cardLine}>
+              {resumo.card
+                ? <span className={styles.cardChip}>{marca ?? 'Cartão'} final {resumo.card.last4 ?? '----'}</span>
+                : <span className={styles.cardChip}>Cartão de crédito</span>}
+              <button type="button" className={styles.btnGhost} onClick={handleRegularizar} disabled={busy}>Trocar cartão</button>
+            </div>
+            {!resumo.card && (
+              <p className={styles.sub}>
+                {resumo.asaas === 'indisponivel'
+                  ? 'Seu cartão está cadastrado, mas não conseguimos consultar os detalhes agora. Tente de novo em instantes.'
+                  : 'Seu cartão está cadastrado.'}
+              </p>
+            )}
+            {!confirmaPix ? (
+              <button type="button" className={styles.link} onClick={() => { setConfirmaPix(true); setActionError(''); setOkMsg('') }}>Prefiro pagar por Pix ou boleto</button>
+            ) : (
+              <div className={styles.confirm} role="group" aria-label="Trocar para Pix ou boleto">
+                <p className={styles.sub}>
+                  Ao trocar, a cobrança deixa de ser automática no cartão. A cada mês você recebe a fatura por e-mail e WhatsApp, com Pix e boleto, e precisa pagar até o vencimento. Quer continuar?
+                </p>
+                <div className={styles.actions}>
+                  <button type="button" className={styles.btn} onClick={handleTrocarParaPix} disabled={busy}>{busy ? 'Trocando...' : 'Trocar para Pix ou boleto'}</button>
+                  <button type="button" className={styles.btnGhost} onClick={() => setConfirmaPix(false)} disabled={busy}>Manter cartão</button>
+                </div>
+              </div>
+            )}
+          </>
         )}
+        {okMsg && <p className={styles.msgOk}><Icon name="check" size={13} /> {okMsg}</p>}
+        {faturaLink && <a className={styles.btnGhost} href={faturaLink} target="_blank" rel="noopener noreferrer">Abrir a fatura</a>}
+        {actionError && <p className={styles.msgErr}><Icon name="alert" size={13} /> {actionError}</p>}
       </section>
 
-      {/* 4. Histórico */}
+      {/* 4. Gerenciar */}
+      {(resumo?.hasSubscription || !!clinic.billingOverdueSince) && (
+        <section className={styles.card} aria-labelledby="pl-acoes">
+          <h2 id="pl-acoes" className={styles.title}>Gerenciar</h2>
+          <ul className={styles.acoes}>
+            {!!clinic.billingOverdueSince && (
+              <li className={styles.acao}>
+                <div className={styles.acaoTxt}><strong>Regularizar pagamento</strong><span>Pague a fatura em atraso para manter o acesso.</span></div>
+                <button type="button" className={styles.btn} onClick={handleRegularizar} disabled={busy}>Pagar com cartão</button>
+              </li>
+            )}
+            {resumo?.hasSubscription && (
+              <li className={styles.acao}>
+                <div className={styles.acaoTxt}><strong>Antecipar pagamento</strong><span>Pague a próxima fatura agora, sem esperar o vencimento.</span></div>
+                <button type="button" className={styles.btnGhost} onClick={handleAntecipar} disabled={busy}>{busy ? 'Abrindo...' : 'Ver fatura'}</button>
+              </li>
+            )}
+            {clinic.billingPaid && resumo?.hasSubscription && (
+              <li className={styles.acao}>
+                <div className={styles.acaoTxt}><strong>Dia do vencimento</strong><span>Escolha o melhor dia do mês (1 a 28) para a cobrança.</span></div>
+                {!changingDay && <button type="button" className={styles.btnGhost} onClick={() => { setChangingDay(true); setDueDayMsg(null) }}>Mudar dia</button>}
+              </li>
+            )}
+          </ul>
+          {changingDay && (
+            <div className={styles.dayRow}>
+              <span className={styles.sub}>Novo dia de vencimento (1–28):</span>
+              <IntegerInput min={1} max={28} value={dueDayInput} onChange={setDueDayInput} className={styles.dayInput} placeholder="15" />
+              <button type="button" className={styles.btn} onClick={handleChangeDueDay} disabled={busy}>{busy ? 'Salvando...' : 'Confirmar'}</button>
+              <button type="button" className={styles.link} onClick={() => { setChangingDay(false); setDueDayInput(''); setDueDayMsg(null) }}>Cancelar</button>
+            </div>
+          )}
+          {dueDayMsg && (
+            <p className={dueDayMsg.ok ? styles.msgOk : styles.msgErr}>
+              <Icon name={dueDayMsg.ok ? 'check' : 'alert'} size={13} /> {dueDayMsg.text}
+            </p>
+          )}
+        </section>
+      )}
+
+      {/* 5. Histórico */}
       <section className={styles.card} aria-labelledby="pl-hist">
         <h2 id="pl-hist" className={styles.title}>Histórico de cobranças</h2>
         {loading && !resumo ? (
@@ -218,7 +342,9 @@ export function PlanoTab({ clinic }: { clinic: AuthClinic }) {
                 <li key={p.dueDate} className={styles.item}>
                   <span className={styles.itemDate}>Vencimento {formatDiaBr(p.dueDate)}</span>
                   <span className={styles.itemVal}>{formatBrl(p.value)}</span>
-                  <span className={styles.itemNote}>{p.paidAt ? `Paga em ${formatDiaBr(p.paidAt)}` : ' '}</span>
+                  <span className={styles.itemNote}>
+                    {p.paidAt ? `Paga em ${formatDiaBr(p.paidAt)}` : p.url ? <a className={styles.itemLink} href={p.url} target="_blank" rel="noopener noreferrer">Pagar esta fatura</a> : ' '}
+                  </span>
                   <span className={`${styles.badge} ${s.cls} ${styles.itemTag}`}>{s.txt}</span>
                 </li>
               )
@@ -235,44 +361,14 @@ export function PlanoTab({ clinic }: { clinic: AuthClinic }) {
         )}
       </section>
 
-      {/* 5. Ações */}
-      <section className={styles.card} aria-labelledby="pl-acoes">
-        <h2 id="pl-acoes" className={styles.title}>Ações</h2>
-        {actionError && <p className={styles.msgErr}><Icon name="alert" size={13} /> {actionError}</p>}
-        <div className={styles.actions}>
-          {podeAssinar && (
-            <button type="button" className={styles.btn} onClick={handleSubscribe} disabled={busy}>
-              Escolher prazo e assinar
-            </button>
-          )}
-          {!!clinic.billingOverdueSince && (
-            <button type="button" className={styles.btn} onClick={handleRegularizar} disabled={busy}>
-              Regularizar pagamento
-            </button>
-          )}
-          {clinic.billingPaid && !changingDay && (
-            <button type="button" className={styles.link} onClick={() => { setChangingDay(true); setDueDayMsg(null) }}>Mudar dia do vencimento</button>
-          )}
-          {!showUpgrade && (
-            <button type="button" className={styles.link} onClick={() => setShowUpgrade(true)}>Fazer upgrade de plano</button>
-          )}
-        </div>
-
-        {changingDay && (
-          <div className={styles.dayRow}>
-            <span className={styles.sub}>Novo dia de vencimento (1–28):</span>
-            <IntegerInput min={1} max={28} value={dueDayInput} onChange={setDueDayInput} className={styles.dayInput} placeholder="15" />
-            <button type="button" className={styles.btn} onClick={handleChangeDueDay} disabled={busy}>{busy ? 'Salvando...' : 'Confirmar'}</button>
-            <button type="button" className={styles.link} onClick={() => { setChangingDay(false); setDueDayInput(''); setDueDayMsg(null) }}>Cancelar</button>
+      {/* 6. Trocar de plano */}
+      <section className={styles.card} aria-labelledby="pl-up">
+        <h2 id="pl-up" className={styles.title}>Trocar de plano</h2>
+        {!showUpgrade ? (
+          <div className={styles.actions}>
+            <button type="button" className={styles.btnGhost} onClick={() => setShowUpgrade(true)}>Ver planos</button>
           </div>
-        )}
-        {dueDayMsg && (
-          <p className={dueDayMsg.ok ? styles.msgOk : styles.msgErr}>
-            <Icon name={dueDayMsg.ok ? 'check' : 'alert'} size={13} /> {dueDayMsg.text}
-          </p>
-        )}
-
-        {showUpgrade && (
+        ) : (
           <>
             <p className={styles.sub}>Selecione o plano desejado e entraremos em contato:</p>
             <div className={styles.plans}>
@@ -295,7 +391,7 @@ export function PlanoTab({ clinic }: { clinic: AuthClinic }) {
                 )
               })}
             </div>
-            <button type="button" className={styles.link} onClick={() => setShowUpgrade(false)}>Cancelar</button>
+            <button type="button" className={styles.link} onClick={() => setShowUpgrade(false)}>Fechar</button>
           </>
         )}
       </section>

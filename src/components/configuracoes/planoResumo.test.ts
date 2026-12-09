@@ -41,3 +41,21 @@ describe('avisoPromo', () => {
     expect(t).toContain('R$ 129,90')
   })
 })
+
+describe('situacaoDoPlano: forma de pagamento na 1ª cobrança', () => {
+  const comAssinatura = { ...base, billingFirstDue: '2027-01-15', asaasSubscriptionId: 'sub_1' }
+  it('Pix/boleto fala em fatura, não em cartão', () => {
+    const s = situacaoDoPlano({ ...comAssinatura, metodo: 'pix_boleto' }, NOW)
+    expect(s.frase).toContain('15/01/2027')
+    expect(s.frase).toContain('Pix e boleto')
+    expect(s.frase).not.toContain('cartão')
+  })
+  it('cartão mantém o texto do cartão', () => {
+    expect(situacaoDoPlano({ ...comAssinatura, metodo: 'cartao' }, NOW).frase).toContain('Seu cartão está cadastrado')
+  })
+  it('sem método conhecido o texto é neutro', () => {
+    const f = situacaoDoPlano(comAssinatura, NOW).frase
+    expect(f).toContain('15/01/2027')
+    expect(f).not.toContain('cartão')
+  })
+})

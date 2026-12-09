@@ -20,11 +20,13 @@ interface Props {
   onClose: () => void
   /** Mensal sem fidelidade: abre o checkout de cartão já existente com o plano escolhido. */
   onCartao: (plano: PublicPlan) => void
+  /** Mensal sem fidelidade: assina com fatura por Pix/boleto, sem cartão. */
+  onPixBoleto?: (plano: PublicPlan) => void
   /** Contrato assinado: a aba Plano recarrega. */
   onContratoConcluido: () => void
 }
 
-export function AssinarEscolha({ clinic, onClose, onCartao, onContratoConcluido }: Props) {
+export function AssinarEscolha({ clinic, onClose, onCartao, onPixBoleto, onContratoConcluido }: Props) {
   const [plan, setPlan] = useState<PublicPlan>(isPublicPlan(clinic.plan) ? clinic.plan : 'essencial')
   const [prazo, setPrazo] = useState<Prazo>(1)
   const [mode, setMode] = useState<ContractPaymentMode>('monthly')
@@ -67,6 +69,11 @@ export function AssinarEscolha({ clinic, onClose, onCartao, onContratoConcluido 
           <button type="button" className={btn.primary} onClick={continuar} disabled={!!resumo.erro}>
             {contrato ? 'Ler e assinar o contrato' : 'Cadastrar cartão e assinar'}
           </button>
+          {!contrato && onPixBoleto && (
+            <button type="button" className={btn.secondary} onClick={() => onPixBoleto(plan)} disabled={!!resumo.erro}>
+              Prefiro pagar por Pix ou boleto
+            </button>
+          )}
           <a
             className={btn.secondary} target="_blank" rel="noopener noreferrer"
             href={suporteUrl(`Olá! Estou escolhendo o plano ${PLAN_CATALOG[plan].label} (${prazo === 1 ? 'mensal' : `${prazo} meses`}) no MyClinica e preciso de ajuda para entender os valores e descontos.`)}

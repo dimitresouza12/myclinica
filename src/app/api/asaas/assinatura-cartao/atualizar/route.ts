@@ -68,6 +68,14 @@ export async function POST(req: Request) {
     return erroCartao(kind, field)
   }
 
+  // Assinatura que estava em Pix/boleto (UNDEFINED): agora que há cartão, as próximas cobranças passam a sair no cartão.
+  // Melhor esforço: se o Asaas recusar, o cartão já está salvo e a fatura em aberto abaixo ainda é paga com ele.
+  try {
+    await realAsaas.put(`/subscriptions/${encodeURIComponent(subscriptionId)}`, { billingType: 'CREDIT_CARD', updatePendingPayments: false })
+  } catch {
+    console.error(TAG, 'billingType nao ajustado', session.clinicId)
+  }
+
   // Fatura em aberto: a atrasada primeiro; senão a que já venceu. A futura segue para a cobrança automática.
   let cobrada = false
   try {

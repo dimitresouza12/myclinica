@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server'
-import { createHash } from 'node:crypto'
 import { getAdminClient } from '@/lib/supabaseAdmin'
 import { requireSession } from '@/lib/sessionAuth'
 import { realAsaas } from '@/lib/asaas'
@@ -12,6 +11,7 @@ import { validarAssinaturaCartao } from '@/lib/validarCartao'
 import { motivoDoErro } from '@/lib/nutri/erros'
 import { montarTermo } from '@/lib/termoAssinatura'
 import { formatDiaBr } from '@/lib/cartaoCheckout'
+import { ambienteAsaasPermitido, clientIp, registrarAceite, round2 } from '@/lib/asaasRota'
 
 export const dynamic = 'force-dynamic'
 
@@ -23,63 +23,7 @@ export const dynamic = 'force-dynamic'
 
 const TAG = '[asaas/assinatura-cartao]'
 
-const IP_RE = /^[0-9a-fA-F:.]{3,45}$/
-
-// IP do cliente: o cabeçalho do Cloudflare primeiro, depois x-real-ip, e por último o ÚLTIMO item de x-forwarded-for
-// (o primeiro item é escrito pelo próprio cliente e pode ser forjado; o último foi acrescentado pelo nosso proxy).
-function clientIp(req: Request): string | null {
-  const lastForwarded = req.headers.get('x-forwarded-for')?.split(',').map(x => x.trim()).filter(Boolean).pop()
-  const candidates = [req.headers.get('cf-connecting-ip')?.trim(), req.headers.get('x-real-ip')?.trim(), lastForwarded]
-  for (const c of candidates) if (c && IP_RE.test(c)) return c
-  // Em desenvolvimento local não há proxy na frente; em produção sem IP real o Asaas não aceita a cobrança.
-  return process.env.NODE_ENV === 'production' ? null : '127.0.0.1'
-}
-
-// Falha fechada: fora de produção só roda contra o sandbox do Asaas, nunca contra a conta real por engano.
-function ambienteAsaasPermitido(): boolean {
-  return process.env.NODE_ENV === 'production' || (process.env.ASAAS_ENV ?? '').trim().toLowerCase() === 'sandbox'
-}
-
 interface AsaasSubscriptionRow { creditCard?: unknown; id?: string; status?: string; billingType?: string; deleted?: boolean; externalReference?: string | null; value?: number }
-
-function round2(n: number): number {
-  return Math.round(n * 100) / 100
-}
-
-// Prova do aceite do termo: uma linha em audit_logs (as clínicas só leem; INSERT só pelo service role aqui). O texto do
-// termo é remontado com os valores que o servidor calculou e o sha256 dele vai junto, com versão, IP e navegador.
-// Falha aqui não derruba o cadastro: a assinatura já existe no Asaas e cancelá-la por causa do log seria pior.
-async function registrarAceite(
-  db: ReturnType<typeof getAdminClient>,
-  p: { clinicId: string; userId: string; ip: string; userAgent: string | null; planoLabel: string; valorCheio: number; firstValue: number; firstDueDate: string; promo: boolean; subscriptionId: string },
-) {
-  try {
-    const termo = montarTermo({ planoLabel: p.planoLabel, valorCheio: p.valorCheio, valorPrimeira: p.firstValue, dataPrimeira: formatDiaBr(p.firstDueDate), promo: p.promo })
-    const { error } = await db.from('audit_logs').insert({
-      clinic_id: p.clinicId,
-      user_id: p.userId,
-      action: 'billing.terms_accepted',
-      module: 'billing',
-      resource_id: p.clinicId,
-      ip_address: p.ip,
-      user_agent: p.userAgent ? p.userAgent.slice(0, 300) : null,
-      details: {
-        terms_version: termo.versao,
-        terms_sha256: createHash('sha256').update(termo.texto, 'utf8').digest('hex'),
-        accepted_at: new Date().toISOString(),
-        plan: p.planoLabel,
-        first_value: p.firstValue,
-        full_value: p.valorCheio,
-        first_due: p.firstDueDate,
-        promo: p.promo,
-        subscription_id: p.subscriptionId,
-      },
-    })
-    if (error) console.error(TAG, 'ATENCAO aceite nao gravado', p.clinicId, error.code ?? '', motivoDoErro(error))
-  } catch (e) {
-    console.error(TAG, 'ATENCAO aceite nao gravado', p.clinicId, e instanceof Error ? e.message.slice(0, 120) : '')
-  }
-}
 
 export async function POST(req: Request) {
   const session = await requireSession(req)
@@ -296,8 +240,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'Já existe uma assinatura em andamento para esta clínica.' }, { status: 409 })
   }
 
-  await registrarAceite(db, {
-    clinicId, userId: session.userId, ip, userAgent: req.headers.get('user-agent'),
+  await registrarAceite(TAG, db, {
+    clinicId, userId: session.userId, ip, userAgent: req.headers.get('user-agent'), metodo: 'cartao',
+    termo: montarTermo({ planoLabel: getPlanEntry(plan).label, valorCheio, valorPrimeira: firstValue, dataPrimeira: formatDiaBr(firstDueDate), promo }),
     planoLabel: getPlanEntry(plan).label, valorCheio, firstValue, firstDueDate, promo, subscriptionId,
   })
   console.log(TAG, 'aceite registrado', clinicId)

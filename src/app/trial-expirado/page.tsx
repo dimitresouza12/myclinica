@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useAuthStore } from '@/store/auth'
 import { getPlanEntry, type PublicPlan } from '@/lib/planCatalog'
 import { CheckoutCartaoModal } from '@/components/layout/CheckoutCartaoModal'
+import { PixBoletoModal } from '@/components/layout/PixBoletoModal'
 import { AssinarEscolha } from '@/components/configuracoes/AssinarEscolha'
 import { Icon } from '@/components/ui/Icon'
 import styles from './trial-expirado.module.css'
@@ -11,6 +12,7 @@ export default function TrialExpiradoPage() {
   const { clinic } = useAuthStore()
   const [open, setOpen] = useState(false)
   const [escolha, setEscolha] = useState(false)
+  const [pix, setPix] = useState(false)
   const [plano, setPlano] = useState<PublicPlan | undefined>(undefined)
 
   const planInfo = getPlanEntry(clinic?.plan)
@@ -23,11 +25,13 @@ export default function TrialExpiradoPage() {
   return (
     <div className={styles.page}>
       {open && <CheckoutCartaoModal plano={plano} onClose={() => setOpen(false)} />}
+      {pix && <PixBoletoModal plano={plano} onClose={() => setPix(false)} />}
       {escolha && clinic && (
         <AssinarEscolha
           clinic={clinic}
           onClose={() => setEscolha(false)}
           onCartao={p => { setEscolha(false); setPlano(p); setOpen(true) }}
+          onPixBoleto={p => { setEscolha(false); setPlano(p); setPix(true) }}
           onContratoConcluido={() => { setEscolha(false); window.location.reload() }}
         />
       )}
@@ -64,6 +68,10 @@ export default function TrialExpiradoPage() {
           onClick={() => { const combinado = !!clinic?.customMonthlyPrice && clinic.customMonthlyPrice > 0; if (combinado) { setPlano(undefined); setOpen(true) } else setEscolha(true) }}
         >
           Escolher prazo e assinar
+        </button>
+
+        <button className={styles.btnSupport} onClick={() => { setPlano(undefined); setPix(true) }}>
+          Prefiro pagar por Pix ou boleto
         </button>
 
         <a

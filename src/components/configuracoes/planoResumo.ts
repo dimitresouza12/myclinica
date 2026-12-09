@@ -8,6 +8,8 @@ export interface ClinicaPlano {
   billingOverdueSince: string | null
   billingFirstDue?: string | null
   asaasSubscriptionId: string | null
+  /** Forma de pagamento da assinatura, quando já consultada. Sem ela, o texto fica neutro. */
+  metodo?: 'cartao' | 'pix_boleto' | null
 }
 
 export type TomBadge = 'ok' | 'info' | 'warn' | 'bad'
@@ -40,11 +42,15 @@ export function situacaoDoPlano(c: ClinicaPlano, now: Date = new Date()): Situac
       const quando = d === 0 ? 'termina hoje' : d === 1 ? 'termina amanhã' : `termina em ${d} dias`
       return { status, badge: 'Teste grátis', tom: 'info', frase: `Você está no período de teste, que ${quando}. Cadastre o cartão antes do fim do teste para não perder o acesso.` }
     }
-    case 'awaiting_first_charge':
-      return {
-        status, badge: 'Aguardando 1ª cobrança', tom: 'info',
-        frase: due ? `Seu cartão está cadastrado. A primeira cobrança será em ${formatDiaBr(due)}. Até lá o acesso segue liberado.` : 'Seu cartão está cadastrado. O acesso segue liberado até a primeira cobrança.',
-      }
+    case 'awaiting_first_charge': {
+      const quando = due ? `em ${formatDiaBr(due)}` : 'na data combinada'
+      const frase = c.metodo === 'pix_boleto'
+        ? `Sua assinatura está criada. A primeira fatura vence ${quando} e chega por e-mail e WhatsApp, com Pix e boleto. Até lá o acesso segue liberado.`
+        : c.metodo === 'cartao'
+          ? `Seu cartão está cadastrado. A primeira cobrança será ${quando}. Até lá o acesso segue liberado.`
+          : `Sua assinatura está criada. A primeira cobrança será ${quando}. Até lá o acesso segue liberado.`
+      return { status, badge: 'Aguardando 1ª cobrança', tom: 'info', frase }
+    }
     case 'suspended':
       return { status, badge: 'Pagamento em atraso', tom: 'bad', frase: 'Há uma cobrança em atraso. Regularize o pagamento para manter o acesso à clínica.' }
     case 'trial_expired':

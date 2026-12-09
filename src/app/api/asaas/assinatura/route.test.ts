@@ -31,7 +31,7 @@ function seed(over: Record<string, unknown> = {}) {
 
 const SUB = { id: 'sub_1', value: 64.95, nextDueDate: '2027-01-15', status: 'ACTIVE', creditCard: { creditCardNumber: '1111', creditCardBrand: 'VISA', creditCardToken: 'tok_secreto' } }
 const PAYS = { data: [
-  { id: 'pay_a', value: 64.95, dueDate: '2027-01-15', status: 'PENDING', invoiceUrl: 'https://x/secreto', paymentDate: null },
+  { id: 'pay_a', value: 64.95, dueDate: '2027-01-15', status: 'PENDING', invoiceUrl: 'https://x/fatura-a', paymentDate: null },
   { id: 'pay_b', value: 129.9, dueDate: '2026-12-15', status: 'RECEIVED', paymentDate: '2026-12-15', bankSlipUrl: 'https://x/boleto' },
   { id: 'pay_c', value: 1, dueDate: '2026-11-15', status: 'REFUNDED', deleted: true },
 ] }
@@ -62,11 +62,22 @@ describe('GET /api/asaas/assinatura', () => {
       nextDueDate: '2027-01-15', card: { brand: 'VISA', last4: '1111' }, asaas: 'ok',
     })
     expect(j.payments).toEqual([
-      { dueDate: '2027-01-15', paidAt: null, value: 64.95, situacao: 'pendente' },
-      { dueDate: '2026-12-15', paidAt: '2026-12-15', value: 129.9, situacao: 'paga' },
+      { dueDate: '2027-01-15', paidAt: null, value: 64.95, situacao: 'pendente', url: 'https://x/fatura-a' },
+      { dueDate: '2026-12-15', paidAt: '2026-12-15', value: 129.9, situacao: 'paga', url: null },
     ])
+    expect(j.openInvoice).toEqual({ dueDate: '2027-01-15', value: 64.95, overdue: false, url: 'https://x/fatura-a' })
     const txt = JSON.stringify(j)
     for (const s of ['tok_secreto', 'secreto', 'boleto', 'sub_1', 'pay_a']) expect(txt).not.toContain(s)
+  })
+
+  it('assinatura por Pix/boleto: informa o método e não expõe link que não seja https', async () => {
+    h.asaas = { get: vi.fn(async (p: string) => (p.includes('/payments')
+      ? { data: [{ id: 'pay_x', value: 64.95, dueDate: '2027-01-15', status: 'PENDING', invoiceUrl: 'javascript:alert(1)' }] }
+      : { id: 'sub_1', value: 64.95, nextDueDate: '2027-01-15', status: 'ACTIVE', billingType: 'UNDEFINED' })) }
+    const j = await (await GET(req())).json()
+    expect(j.method).toBe('pix_boleto')
+    expect(j.openInvoice).toBeNull()
+    expect(j.payments[0].url).toBeNull()
   })
 
   it('promoção: valor cheio vem de billing_promo_full_value e a 1ª cobrança é metade', async () => {

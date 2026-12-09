@@ -43,6 +43,8 @@ export interface Clinic {
   // da mensalidade quando a 1ª teve desconto. Colunas novas: podem não existir ainda no banco.
   billing_first_due?: string | null
   billing_promo_full_value?: number | null
+  // Assinatura no Asaas (cartão ou Pix/boleto). Ausente/null = clínica sem assinatura.
+  asaas_subscription_id?: string | null
   stripe_customer_id: string | null
   stripe_subscription_id: string | null
   // conta de demonstração: o login deixa escolher a área (coluna pode não existir ainda)

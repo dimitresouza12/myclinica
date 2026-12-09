@@ -32,12 +32,12 @@
 .itemTag { justify-self: end; }
 
 .actions { display: flex; gap: 0.75rem; flex-wrap: wrap; align-items: center; }
-.btn { padding: 0 1.5rem; min-height: 44px; background: var(--brand-primary); color: #0D2421; border: none; border-radius: 999px; font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: background .15s; }
+.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; touch-action: manipulation; padding: 0 1.5rem; min-height: 44px; background: var(--brand-primary); color: #0D2421; border: none; border-radius: 999px; font-size: 0.9rem; font-weight: 600; cursor: pointer; transition: background .15s; }
 .btn:hover:not(:disabled) { background: var(--brand-secondary); }
 .btn:disabled { opacity: 0.6; cursor: not-allowed; }
-.btnGhost { padding: 0 1.25rem; min-height: 44px; background: transparent; color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 999px; font-size: 0.9rem; font-weight: 600; cursor: pointer; }
+.btnGhost { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; touch-action: manipulation; padding: 0 1.25rem; min-height: 44px; background: transparent; color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 999px; font-size: 0.9rem; font-weight: 600; cursor: pointer; }
 .btnGhost:disabled { opacity: 0.6; cursor: not-allowed; }
-.link { font-size: 0.82rem; font-weight: 600; color: var(--brand-text); background: none; border: none; cursor: pointer; padding: 0.5rem 0; min-height: 44px; text-decoration: underline; }
+.link { touch-action: manipulation; align-self: flex-start; font-size: 0.82rem; font-weight: 600; color: var(--brand-text); background: none; border: none; cursor: pointer; padding: 0.5rem 0; min-height: 44px; text-decoration: underline; }
 .soon { font-size: var(--fs-xs); font-weight: 600; color: var(--text-secondary); }
 
 .msgErr { display: flex; align-items: center; gap: 0.3rem; font-size: 0.82rem; color: #DC2626; margin: 0; }
@@ -52,10 +52,24 @@
 .planPrice { font-size: 0.75rem; color: var(--text-secondary); }
 .planCta { display: inline-flex; align-items: center; gap: 0.2rem; font-size: 0.72rem; color: var(--brand-text); font-weight: 600; margin-top: 0.15rem; }
 
+.invoice { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; padding: 0.85rem 1rem; border-radius: 12px; background: #EFF6FF; border: 1px solid #BFDBFE; }
+.invoiceBad { background: #FEF2F2; border-color: #FECACA; }
+.invoiceTxt { display: flex; flex-direction: column; gap: 0.1rem; font-size: var(--fs-sm); color: var(--text-primary); min-width: 0; }
+.invoiceTxt span { color: var(--text-secondary); }
+
+.confirm { display: flex; flex-direction: column; gap: var(--space-3); padding: 0.85rem 1rem; border-radius: 12px; background: #FFFBEB; border: 1px solid #FDE68A; }
+
+.acoes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.acao { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 0.75rem 0; border-top: 1px solid var(--border-subtle, var(--surface-edge)); flex-wrap: wrap; }
+.acao:first-child { border-top: none; padding-top: 0; }
+.acaoTxt { display: flex; flex-direction: column; gap: 0.1rem; min-width: 0; flex: 1 1 220px; font-size: var(--fs-sm); color: var(--text-primary); }
+.acaoTxt span { color: var(--text-secondary); font-size: var(--fs-xs); }
+.itemLink { color: var(--brand-text); font-weight: 600; text-decoration: underline; display: inline-flex; align-items: center; min-height: 32px; }
+
 .skel { height: 14px; border-radius: 6px; background: var(--border-subtle, #e5e7eb); opacity: .6; }
 .retry { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
 
 @media (max-width: 480px) {
   .card { padding: 16px; }
-  .actions > button, .actions > .btn { width: 100%; }
+  .actions > button, .actions > .btn, .actions > a, .invoice > .btn, .acao > button { width: 100%; }
 }

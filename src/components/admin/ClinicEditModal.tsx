@@ -16,6 +16,7 @@ import { Icon } from '@/components/ui/Icon'
 import { Badge } from '@/components/ui/Badge'
 import { IntegerInput } from '@/components/ui/NumericInput'
 import { DatePicker } from '@/components/ui/DatePicker'
+import { CobrancaManualAdmin } from './CobrancaManualAdmin'
 
 function planHint(value: SellablePlan): string {
   const entry = PLAN_CATALOG[value]
@@ -408,6 +409,8 @@ export function ClinicEditModal({ clinic, onClose, onSaved }: Props) {
           )}
           {linkError && <p className={styles.fieldError} style={{ marginTop: '0.4rem' }}>{linkError}</p>}
         </div>
+
+        <CobrancaManualAdmin clinic={clinic} onChanged={onSaved} />
       </div>
 
       {error && <p className={f.error} role="alert">{error}</p>}
