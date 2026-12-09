@@ -21,7 +21,7 @@ Base: medição ao vivo (conta de QA, celular 390 px e desktop) das 16 telas int
 | A4 | Menu lateral do celular: rodapé espremido de 65 px para 25 px (nome cortado e colado no "Suporte") e página de trás rolando junto | Menu | Alto | **Feito em `65f0135`** |
 | A5 | Som dos avisos sem como desligar | Equipe em tempo real | Médio | **Feito em `65f0135`** |
 | A6 | 404 de `automacao_notificacoes` em toda tela: migration `20261139_automacao_canal.sql` ainda não aplicada em produção. O código trata (lista vazia, sem repetir), então só polui o console | Banco | Baixo | Aplicar no painel quando a automação do n8n for ligada |
-| A7 | Contratos: nenhuma ação "Novo contrato" na tela (só filtros) | Contratos | A confirmar com o Dimitre (talvez o contrato nasce na ficha do paciente) | — |
+| A7 | Contratos: nenhuma ação "Novo contrato" na tela (só filtros) | Contratos | Botão "Novo contrato" no cabeçalho: escolhe o paciente e abre o editor existente | Feito (dc439a4) |
 
 ## 3. Comparação com os concorrentes (resumo atualizado)
 
@@ -43,7 +43,7 @@ Esses itens são grandes e dependem de decisão e contrato com terceiros: ficam 
 | 3 | Verificação | tsc, eslint, vitest; medir de novo no navegador (celular e desktop, claro e escuro) | — |
 | 4 | Registro | Log de Sessões e esta nota no vault | — |
 
-Fora deste lote, por exigir o Dimitre: A6 (aplicar migration), A7 (decidir), itens da seção 3.
+Fora deste lote, por exigir o Dimitre: A6 (aplicar migration), itens da seção 3.
 
 ## 5. Resultado da execução (2026-12-03)
 
@@ -51,4 +51,4 @@ Fora deste lote, por exigir o Dimitre: A6 (aplicar migration), A7 (decidir), ite
 - A2/A3: no celular, o botão do nome passou a 43 px e a caixa de busca a 44 px, sem rolagem lateral.
 - Verificação: `tsc` limpo; eslint nos arquivos alterados só aponta problemas que já existiam (linhas 14–1359 da Agenda); vitest 3457 passam e 3 falham em `src/lib/automacao/inbound.test.ts`, falha anterior a este lote.
 - Console: só o 404 de `automacao_notificacoes` (A6).
-- Pendente com o Dimitre: A6 (aplicar migration `20261139`), A7 (Contratos sem "Novo contrato"), itens da seção 3.
+- Pendente com o Dimitre: A6 (aplicar migration `20261139`), itens da seção 3.
