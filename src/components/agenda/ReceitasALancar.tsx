@@ -8,8 +8,10 @@ import { showToast } from '@/components/ui/Toast'
 import { confirmDialog } from '@/components/ui/ConfirmDialog'
 import btn from '@/components/ui/button.module.css'
 import { formatCurrency } from '@/lib/utils'
-import { ensureRevenueForAppointment, setRevenuePayment } from '@/lib/appointmentRevenue'
+import { ensureRevenueForAppointment } from '@/lib/appointmentRevenue'
+import { fetchPaymentSummary, receivePayment, type PaymentSummary } from '@/lib/pagamento'
 import type { Appointment } from '@/types'
+import { ReceberPagamentoModal } from './ReceberPagamentoModal'
 import styles from './receitasALancar.module.css'
 
 interface Props {
@@ -18,8 +20,10 @@ interface Props {
   enabled: boolean
 }
 
+interface PendingRow { appt: Appointment; hasRevenue: boolean; summary: PaymentSummary | null }
+
 const PAYMENT_OPTIONS = [
-  { value: '', label: 'Definir depois' },
+  { value: '', label: 'Só lançar a receita' },
   { value: 'pix', label: 'PIX' },
   { value: 'dinheiro', label: 'Dinheiro' },
   { value: 'cartao_credito', label: 'Cartão de crédito' },
@@ -31,9 +35,9 @@ function whenLabel(iso: string): string {
 }
 
 /**
- * Atendimentos concluídos que ficaram sem receita no Financeiro (esqueceram na correria, ou quem concluiu
- * não tinha acesso ao Financeiro). Dá para lançar depois, um a um ou em lote, sem abrir o módulo.
- * Banco: list_appointments_pending_revenue / create_appointment_revenue (migrations 20261161 e 20261162).
+ * Pagamentos a receber: atendimentos concluídos sem forma de pagamento definida (inclui os que ainda nem têm receita
+ * no Financeiro). A recepção recebe um a um (valor + uma ou mais formas) ou em lote com uma forma só, sem abrir o Financeiro.
+ * Banco: list_appointments_pending_payment / receive_appointment_payment (migration 20261165).
  */
 export function ReceitasALancar({ clinicId, enabled }: Props) {
   const qc = useQueryClient()
@@ -42,24 +46,35 @@ export function ReceitasALancar({ clinicId, enabled }: Props) {
   const [values, setValues] = useState<Record<string, string>>({})
   const [method, setMethod] = useState('')
   const [busy, setBusy] = useState(false)
+  const [receiving, setReceiving] = useState<PendingRow | null>(null)
 
-  const { data: rows = [] } = useQuery({
+  const { data: items = [] } = useQuery({
     queryKey: ['pending-revenue', clinicId],
     enabled,
     staleTime: 60_000,
     refetchOnWindowFocus: true,
     retry: false,
-    queryFn: async (): Promise<Appointment[]> => {
+    queryFn: async (): Promise<PendingRow[]> => {
       // erro (migration ainda não aplicada, sem permissão): a tela simplesmente não aparece
-      const { data: ids, error } = await supabase.rpc('list_appointments_pending_revenue', { p_days: 90 })
+      const { data: ids, error } = await supabase.rpc('list_appointments_pending_payment', { p_days: 90 })
       if (error || !Array.isArray(ids) || ids.length === 0) return []
-      const list = (ids as { appointment_id: string }[]).map(r => r.appointment_id)
-      const { data } = await supabase.from('appointments').select('*, patients(id, name, phone), professionals(id, name)').eq('clinic_id', clinicId).in('id', list)
-      return ((data ?? []) as unknown as Appointment[]).sort((a, b) => b.scheduled_at.localeCompare(a.scheduled_at))
+      const flags = new Map((ids as { appointment_id: string; has_revenue: boolean }[]).map(r => [r.appointment_id, r.has_revenue]))
+      const list = [...flags.keys()]
+      const [{ data }, summaries] = await Promise.all([
+        supabase.from('appointments').select('*, patients(id, name, phone), professionals(id, name)').eq('clinic_id', clinicId).in('id', list),
+        fetchPaymentSummary(list),
+      ])
+      return ((data ?? []) as unknown as Appointment[])
+        .sort((a, b) => b.scheduled_at.localeCompare(a.scheduled_at))
+        .map(appt => ({ appt, hasRevenue: !!flags.get(appt.id), summary: summaries[appt.id] ?? null }))
     },
   })
+  const rows = useMemo(() => items.map(i => i.appt), [items])
+  const infoOf = (id: string) => items.find(i => i.appt.id === id)
 
   const priceOf = (a: Appointment): number => {
+    const info = infoOf(a.id)
+    if (info?.hasRevenue && info.summary && info.summary.total > 0) return info.summary.total
     if (a.procedure_price && a.procedure_price > 0) return a.procedure_price
     const typed = Number(values[a.id] ?? '')
     return Number.isFinite(typed) && typed > 0 ? typed : 0
@@ -83,38 +98,43 @@ export function ReceitasALancar({ clinicId, enabled }: Props) {
   async function launch() {
     if (launchable.length === 0 || busy) return
     setBusy(true)
-    let created = 0, existing = 0, failed = 0
-    const recordIds: string[] = []
+    let done = 0, covered = 0, failed = 0
     for (const a of launchable) {
-      let appt = a
-      if (!(a.procedure_price && a.procedure_price > 0)) {
-        // sem valor no agendamento: grava o valor digitado antes de lançar
-        const price = priceOf(a)
-        const { error } = await supabase.from('appointments').update({ procedure_price: price }).eq('id', a.id).eq('clinic_id', clinicId)
-        if (error) { failed++; continue }
-        appt = { ...a, procedure_price: price }
+      const info = infoOf(a.id)
+      let ok = true
+      if (!info?.hasRevenue) {
+        let appt = a
+        if (!(a.procedure_price && a.procedure_price > 0)) {
+          // sem valor no agendamento: grava o valor digitado antes de lançar
+          const price = priceOf(a)
+          const { error } = await supabase.from('appointments').update({ procedure_price: price }).eq('id', a.id).eq('clinic_id', clinicId)
+          if (error) { failed++; continue }
+          appt = { ...a, procedure_price: price }
+        }
+        const res = await ensureRevenueForAppointment(clinicId, appt)
+        if (res.status === 'covered_by_package' || res.status === 'covered_by_credit') { covered++; continue }
+        ok = res.status === 'created' || res.status === 'existing'
       }
-      const res = await ensureRevenueForAppointment(clinicId, appt)
-      if (res.status === 'created') { created++; recordIds.push(...(res.recordIds ?? [res.recordId])) }
-      else if (res.status === 'existing' || res.status === 'covered_by_package' || res.status === 'covered_by_credit') existing++
-      else failed++
+      if (!ok) { failed++; continue }
+      if (method) {
+        const err = await receivePayment(a.id, priceOf(a), [{ method, amount: priceOf(a) }])
+        if (err) { failed++; continue }
+      }
+      done++
     }
-    let payFailed = false
-    if (method && recordIds.length > 0) payFailed = !!(await setRevenuePayment(clinicId, recordIds, method))
     setBusy(false)
     setPicked(new Set())
     refresh()
-    const parts = [`${created} ${created === 1 ? 'receita lançada' : 'receitas lançadas'}`]
-    if (existing > 0) parts.push(`${existing} já ${existing === 1 ? 'estava lançada' : 'estavam lançadas'}`)
-    if (payFailed) parts.push('a forma de pagamento não foi gravada')
-    if (failed > 0) showToast('error', `${parts.join(', ')}; ${failed} não ${failed === 1 ? 'pôde' : 'puderam'} ser ${failed === 1 ? 'lançada' : 'lançadas'}.`)
+    const parts = [`${done} ${done === 1 ? 'atendimento atualizado' : 'atendimentos atualizados'}`]
+    if (covered > 0) parts.push(`${covered} ${covered === 1 ? 'coberto' : 'cobertos'} por pacote ou saldo`)
+    if (failed > 0) showToast('error', `${parts.join(', ')}; ${failed} não ${failed === 1 ? 'pôde' : 'puderam'} ser ${failed === 1 ? 'atualizado' : 'atualizados'}.`)
     else showToast('ok', `${parts.join(', ')}.`)
   }
 
   async function skip(a: Appointment) {
     const ok = await confirmDialog({
       title: 'Não cobrar este atendimento?',
-      message: `${a.patients?.name ?? 'Paciente'} · ${a.procedure_name ?? 'Atendimento'}. Ele sai da lista e nenhuma receita é lançada. Use para cortesia, retorno ou receita já lançada à mão.`,
+      message: `${a.patients?.name ?? 'Paciente'} · ${a.procedure_name ?? 'Atendimento'}. Ele sai da lista e nenhum pagamento é cobrado aqui. Use para cortesia, retorno ou pagamento já tratado à mão.`,
       confirmText: 'Não cobrar',
       cancelText: 'Voltar',
     })
@@ -127,20 +147,20 @@ export function ReceitasALancar({ clinicId, enabled }: Props) {
 
   return (
     <>
-      <button type="button" className={`${btn.secondary} ${styles.trigger}`} onClick={() => setOpen(true)} title="Atendimentos concluídos que ficaram sem receita no Financeiro">
-        Receitas a lançar
+      <button type="button" className={`${btn.secondary} ${styles.trigger}`} onClick={() => setOpen(true)} title="Atendimentos concluídos que ainda não têm forma de pagamento">
+        Pagamentos a receber
         <span className={styles.badge}>{rows.length}</span>
       </button>
       <Modal
         open={open}
         onClose={() => { if (!busy) setOpen(false) }}
-        title="Receitas a lançar"
-        subtitle="Atendimentos concluídos nos últimos 90 dias que ainda não têm receita no Financeiro"
+        title="Pagamentos a receber"
+        subtitle="Atendimentos concluídos nos últimos 90 dias sem forma de pagamento definida"
         size="lg"
         footer={<>
           <button type="button" className={btn.ghost} onClick={() => setOpen(false)} disabled={busy}>Fechar</button>
           <button type="button" className={btn.primary} onClick={() => { void launch() }} disabled={busy || launchable.length === 0}>
-            {busy ? 'Lançando...' : launchable.length === 0 ? 'Lançar selecionados' : `Lançar ${launchable.length} · ${formatCurrency(total)}`}
+            {busy ? 'Registrando...' : launchable.length === 0 ? 'Registrar selecionados' : `Registrar ${launchable.length} · ${formatCurrency(total)}`}
           </button>
         </>}
       >
@@ -158,8 +178,9 @@ export function ReceitasALancar({ clinicId, enabled }: Props) {
             </label>
           </div>
           <ul className={styles.list}>
-            {rows.map(a => {
-              const hasPrice = !!(a.procedure_price && a.procedure_price > 0)
+            {items.map(info => {
+              const a = info.appt
+              const hasPrice = info.hasRevenue || !!(a.procedure_price && a.procedure_price > 0)
               return (
                 <li key={a.id} className={styles.row}>
                   <input type="checkbox" checked={picked.has(a.id)} onChange={() => toggle(a.id)} aria-label={`Selecionar ${a.patients?.name ?? 'paciente'}`} />
@@ -170,19 +191,31 @@ export function ReceitasALancar({ clinicId, enabled }: Props) {
                   </div>
                   <div className={styles.value}>
                     {hasPrice ? (
-                      <span className={styles.price}>{formatCurrency(a.procedure_price)}</span>
+                      <span className={styles.price}>{formatCurrency(priceOf(a))}</span>
                     ) : (
                       <MoneyInput value={values[a.id] ?? ''} onChange={v => setValues(prev => ({ ...prev, [a.id]: v }))} aria-label="Valor a cobrar" className={styles.money} />
                     )}
                     {!hasPrice && <span className={styles.noPrice}>sem valor no agendamento</span>}
                   </div>
-                  <button type="button" className={styles.skip} onClick={() => { void skip(a) }} disabled={busy}>Não cobrar</button>
+                  <div className={styles.actions}>
+                    <button type="button" className={styles.receive} onClick={() => setReceiving(info)} disabled={busy}>Receber pagamento</button>
+                    <button type="button" className={styles.skip} onClick={() => { void skip(a) }} disabled={busy}>Não cobrar</button>
+                  </div>
                 </li>
               )
             })}
           </ul>
         </div>
       </Modal>
+      <ReceberPagamentoModal
+        open={!!receiving}
+        onClose={() => setReceiving(null)}
+        clinicId={clinicId}
+        appt={receiving?.appt ?? null}
+        hasRevenue={!!receiving?.hasRevenue}
+        defaultTotal={receiving ? priceOf(receiving.appt) : 0}
+        onDone={() => { setReceiving(null); refresh() }}
+      />
     </>
   )
 }

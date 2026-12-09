@@ -8,6 +8,7 @@ import { sanitizeString, sanitizeEmail } from '@/lib/sanitize'
 import { phoneInputError, previousPhoneNote, toInputValue } from '@/lib/phoneFormat'
 import { PhoneInput } from '@/components/ui/PhoneInput'
 import { CpfInput, DateInput, DecimalInput } from '@/components/ui/NumericInput'
+import { idadePaciente } from '@/lib/idadePaciente'
 import { cpfInputError, cpfToInputValue, previousCpfNote, dateBRToISO, dateInputError, isoToDateBR } from '@/lib/numericFormat'
 import { COMMON_CONVENIOS } from '@/lib/convenios'
 import { useConveniosSchema } from '@/lib/convenios/schema'
@@ -517,6 +518,9 @@ export function PatientFormModal({ patient, clinicId, onClose, onSaved, initial,
             <div className={f.field}>
               <label htmlFor="pf-birth">Data de nascimento</label>
               <DateInput id="pf-birth" value={form.birth_date} onChange={(v) => set('birth_date', v)} autoComplete="off" />
+              {!vetGuardian && idadePaciente(dateBRToISO(form.birth_date)) && (
+                <small className={f.hint} role="status">Idade: {idadePaciente(dateBRToISO(form.birth_date))}</small>
+              )}
               {suggestGuardian && guardianCols && !guardianFocus && (
                 <small className={f.hint}>Menor de 18 anos: informe o responsável legal em Mais informações.</small>
               )}

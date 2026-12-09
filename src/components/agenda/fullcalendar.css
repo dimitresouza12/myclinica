@@ -289,3 +289,15 @@
 .fc .fc-popover-body { padding: 6px 8px 8px; max-height: 260px; overflow-y: auto; }
 .fc .fc-popover .fc-event-time,
 .fc .fc-popover .fc-event-title { color: var(--text-primary); }
+
+/* consulta com observação: ponto discreto depois do título (o texto aparece no tooltip e no painel) */
+.ev-has-note .fc-event-title::after {
+  content: '';
+  display: inline-block;
+  width: 6px; height: 6px;
+  margin-left: .35rem;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: .6;
+  vertical-align: middle;
+}

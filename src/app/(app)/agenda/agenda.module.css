@@ -576,14 +576,15 @@
   gap: 0.75rem;
   flex-shrink: 0;
 }
-.detailPatientInfo { display:flex; align-items:center; gap:.875rem; min-width:0; }
+.detailPatientInfo { display:flex; align-items:center; gap:.875rem; min-width:0; flex:1 1 auto; }
+.detailPatientInfo > div:last-child { min-width:0; flex:1 1 auto; }
 .detailAvatar {
   width: 44px; height: 44px; border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
   font-size: .9rem; font-weight: 600; color: #fff;
   flex-shrink: 0; letter-spacing: -0.5px;
 }
-.detailName { font-size:1.05rem; font-weight: 600; color:var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.detailName { font-size:1.05rem; font-weight: 600; color:var(--text-primary); white-space:normal; overflow-wrap:anywhere; line-height:1.25; }
 .detailStatusBadge { display:inline-block; margin-top:.2rem; font-size:.72rem; font-weight: 600; padding:.15rem .6rem; border-radius:999px; }
 
 .btnClose {
@@ -1301,3 +1302,13 @@
   padding: 10px 12px; border: 1px solid var(--border-color); border-radius: 10px;
 }
 .extraProcRemove { align-self: flex-start; }
+
+/* observações do agendamento no painel de detalhe */
+.notesAdd { grid-column: 1 / -1; display:flex; align-items:center; min-height:44px; padding:0 .875rem; border:1px dashed var(--border-color); border-radius:12px; background:transparent; color:var(--text-secondary); font:inherit; font-size:.85rem; font-weight:600; cursor:pointer; text-align:left; transition: background .14s, color .14s; }
+.notesAdd:hover { background: var(--bg-secondary); color: var(--text-primary); }
+.notesAdd:focus-visible, .notesLink:focus-visible { outline: 2px solid var(--brand-primary, #4DD9C0); outline-offset: 2px; }
+.notesLink { display:inline-flex; align-items:center; min-height:44px; margin-top:.15rem; padding:0; border:none; background:none; color:var(--text-secondary); font:inherit; font-size:.8rem; font-weight:600; text-decoration:underline; cursor:pointer; }
+.notesEdit { display:flex; flex-direction:column; gap:.5rem; }
+.notesTextarea { width:100%; box-sizing:border-box; padding:.625rem .75rem; border:1px solid var(--border-color); border-radius:10px; background:var(--bg-primary); color:var(--text-primary); font:inherit; font-size:.9rem; resize:vertical; }
+.notesActions { display:flex; gap:.5rem; }
+.lrCardNote { display:block; font-size:.74rem; color:var(--text-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:100%; }

@@ -419,12 +419,15 @@ export const PAYMENT_METHOD_LABELS: Record<string, string> = {
   cartao_debito: 'Cartão de Débito',
   convenio: 'Convênio',
   outro: 'Outro',
+  misto: 'Misto',
 }
 
 export function printRecibo(clinic: ClinicInfo, record: FinancialRecord, patientName: string) {
   const dataEmissao = new Date(record.created_at).toLocaleDateString('pt-BR', { day: '2-digit', month: 'long', year: 'numeric' })
   const valor = num(record.total_amount).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
-  const metodo = PAYMENT_METHOD_LABELS[record.payment_method ?? ''] ?? record.payment_method ?? '—'
+  const metodo = record.payment_method === 'misto' && record.payment_parts && record.payment_parts.length > 0
+    ? record.payment_parts.map(p => `${PAYMENT_METHOD_LABELS[p.method] ?? p.method} ${num(p.amount).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}`).join(' + ')
+    : PAYMENT_METHOD_LABELS[record.payment_method ?? ''] ?? record.payment_method ?? '—'
 
   const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Recibo – ${esc(patientName)}</title>${baseStyles()}</head><body>
     ${clinicHeader(clinic)}

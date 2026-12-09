@@ -169,9 +169,9 @@ export function notifyRevenuePending(result: EnsureRevenueResult, appt: Appointm
       actionLabel: 'Definir pagamento',
     })
   } else if (result.status === 'created') {
-    showToast('ok', 'Agendamento concluído! Receita lançada — defina a forma de pagamento em Financeiro.', {
-      href: `/financeiro?record=${result.recordId}`,
-      actionLabel: 'Definir pagamento',
+    showToast('ok', 'Agendamento concluído! Receita lançada. A forma de pagamento fica para a recepção, em Pagamentos a receber na Agenda.', {
+      href: '/agenda',
+      actionLabel: 'Ver agenda',
     })
   } else if (result.status === 'no_price') {
     const params = new URLSearchParams({ new: 'receita' })
@@ -224,15 +224,15 @@ export async function setRevenuePayment(clinicId: string, ids: string[], method:
 }
 
 // Logo depois de concluir, pergunta como o paciente pagou e grava na receita recém-lançada,
-// para a recepção não depender de achar o lançamento no Financeiro. "Depois" deixa sem forma
-// de pagamento (como antes). Devolve true quando o pagamento foi gravado.
+// para a recepção não depender de achar o lançamento no Financeiro. "A recepção recebe" deixa sem forma
+// de pagamento: o atendimento entra em "Pagamentos a receber" na Agenda. Devolve true quando o pagamento foi gravado.
 export async function askPaymentForRevenue(clinicId: string, result: EnsureRevenueResult, appt: Appointment): Promise<boolean> {
   if (result.status !== 'created') return false
   const value = result.partialCredit ? (appt.procedure_price ?? 0) - result.partialCredit.consumedAmount : (appt.procedure_price ?? 0)
   const method = await choiceDialog({
     title: 'Como o paciente pagou?',
     message: `${appt.procedure_name ?? 'Atendimento'}: ${formatCurrency(value)}`,
-    cancelText: 'Definir depois',
+    cancelText: 'A recepção recebe',
     choices: [
       { value: 'pix', label: 'PIX' },
       { value: 'dinheiro', label: 'Dinheiro' },

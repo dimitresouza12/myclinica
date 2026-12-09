@@ -15,6 +15,8 @@ import { eventText, shouldNotify, type TeamEventRow } from '@/lib/equipe/events'
 function refreshAgenda(qc: ReturnType<typeof useQueryClient>, clinicId: string) {
   qc.invalidateQueries({ queryKey: ['agenda', clinicId] })
   qc.invalidateQueries({ queryKey: ['dashboard', clinicId] })
+  qc.invalidateQueries({ queryKey: ['pending-revenue', clinicId] })
+  qc.invalidateQueries({ queryKey: ['payment-summary', clinicId] })
 }
 
 export function useTeamEvents(clinicId: string | undefined, enabled: boolean) {
@@ -40,7 +42,7 @@ export function useTeamEvents(clinicId: string | undefined, enabled: boolean) {
           seen.add(e.id)
           refreshAgenda(qc, clinicId)
           if (!shouldNotify(e, { userId, wide, professionalId })) return
-          showToast('ok', eventText(e), { href: '/agenda', actionLabel: 'Abrir agenda' })
+          showToast('ok', eventText(e), { href: '/agenda', actionLabel: e.type === 'finalizado' ? 'Ver pagamentos' : 'Abrir agenda' })
           playChime()
         },
       )

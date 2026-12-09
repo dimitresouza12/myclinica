@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase'
 import { useAuthStore } from '@/store/auth'
 import { formatDate, formatCurrency } from '@/lib/utils'
 import { PhoneInput } from '@/components/ui/PhoneInput'
+import { idadePaciente } from '@/lib/idadePaciente'
 import { formatBrPhone, isCompleteBrPhone, waMeNumber, PHONE_INCOMPLETE } from '@/lib/phoneFormat'
 import { getGCalToken, isGCalConnected, silentRefreshGCal, fetchGCalEvents, createGCalEvent, updateGCalEvent, deleteGCalEvent, connectGoogleCalendar, disconnectGoogleCalendar, type GCalEvent } from '@/lib/googleCalendar'
 import { DatePicker } from '@/components/ui/DatePicker'
@@ -72,6 +73,7 @@ import { usePermissions } from '@/hooks/usePermissions'
 import { canSeeFinancialTotals } from '@/lib/permissionPresets'
 import { AtendimentoFila } from '@/components/agenda/AtendimentoFila'
 import { ReceitasALancar } from '@/components/agenda/ReceitasALancar'
+import { PagamentoAtendimento } from '@/components/agenda/PagamentoAtendimento'
 import { runFlowAction, mergePatch } from '@/lib/atendimento/api'
 import { stageOf, statusChangePatch } from '@/lib/atendimento/status'
 import { formatBrasilTime } from '@/lib/atendimento/time'
@@ -266,6 +268,7 @@ function ApptDetailContent({
   onOpenProntuario,
   starting,
   onPhoneAdded,
+  onNotesSaved,
   confirmation,
   whatsappConnected,
   onWhatsAppSent,
@@ -292,6 +295,8 @@ function ApptDetailContent({
   onOpenProntuario?: (a: Appointment) => void
   starting?: boolean
   onPhoneAdded?: (patientId: string, phone: string) => void
+  /** observação do agendamento salva pelo painel (a lista da agenda atualiza na hora) */
+  onNotesSaved?: (appointmentId: string, notes: string | null) => void
   confirmation?: ConfirmationInfo
   whatsappConnected?: boolean
   onWhatsAppSent?: () => void
@@ -347,6 +352,9 @@ function ApptDetailContent({
   const [showPhoneInput, setShowPhoneInput] = useState(false)
   const [phoneInput, setPhoneInput] = useState('')
   const [savingPhone, setSavingPhone] = useState(false)
+  const [editingNotes, setEditingNotes] = useState(false)
+  const [notesInput, setNotesInput] = useState('')
+  const [savingNotes, setSavingNotes] = useState(false)
   const [showMore, setShowMore] = useState(false)
   const [showStatus, setShowStatus] = useState(false)
   const [showWa, setShowWa] = useState(false)
@@ -386,6 +394,23 @@ function ApptDetailContent({
     setShowPhoneInput(false)
     onPhoneAdded?.(appt.patient_id, phoneInput)
   }
+  function startEditNotes() {
+    setNotesInput(appt.notes ?? '')
+    setEditingNotes(true)
+  }
+  async function saveNotes() {
+    const next = notesInput.trim() || null
+    setSavingNotes(true)
+    const { error: notesError } = await supabase
+      .from('appointments')
+      .update({ notes: next })
+      .eq('id', appt.id)
+      .eq('clinic_id', appt.clinic_id)
+    setSavingNotes(false)
+    if (notesError) { showToast('error', 'Não foi possível salvar a observação. Tente de novo.'); return }
+    setEditingNotes(false)
+    onNotesSaved?.(appt.id, next)
+  }
   return (
     <>
       <div className={styles.detailHeader}>
@@ -406,6 +431,34 @@ function ApptDetailContent({
       <div className={styles.detailBody}>
         <div className={styles.detailInfoGrid}>
           <InfoCard label="Procedimento" value={appt.procedure_name ?? '-'} fullWidth />
+          {editingNotes ? (
+            <div className={`${styles.infoCard} ${styles.infoCardFull} ${styles.notesEdit}`}>
+              <label className={styles.infoCardLabel} htmlFor={`appt-notes-${appt.id}`}>Observações</label>
+              <textarea
+                id={`appt-notes-${appt.id}`}
+                className={styles.notesTextarea}
+                rows={3}
+                value={notesInput}
+                onChange={e => setNotesInput(e.target.value)}
+                placeholder="Ex.: paciente do plano, tipo de exame"
+                autoFocus
+              />
+              <div className={styles.notesActions}>
+                <button type="button" className={styles.meetBtn} onClick={() => setEditingNotes(false)} disabled={savingNotes}>Cancelar</button>
+                <button type="button" className={styles.meetBtnPrimary} onClick={saveNotes} disabled={savingNotes}>{savingNotes ? 'Salvando...' : 'Salvar'}</button>
+              </div>
+            </div>
+          ) : appt.notes ? (
+            <div className={`${styles.infoCard} ${styles.infoCardFull}`}>
+              <div>
+                <span className={styles.infoCardLabel}>Observações</span>
+                <span className={styles.infoCardValue}>{appt.notes}</span>
+                {canEdit && <button type="button" className={styles.notesLink} onClick={startEditNotes}>Editar observação</button>}
+              </div>
+            </div>
+          ) : canEdit ? (
+            <button type="button" className={styles.notesAdd} onClick={startEditNotes}>Adicionar observação</button>
+          ) : null}
           {procItems.length >= 2 && (
             <InfoCard
               label={`${procItems.length} procedimentos`}
@@ -419,15 +472,16 @@ function ApptDetailContent({
             <InfoCard label="Profissional" value={appt.professionals.name} />
           )}
           {appt.patients?.phone && <InfoCard label="Telefone" value={formatBrPhone(appt.patients.phone) || '-'} />}
+          {!appt.patients?.pet_name?.trim() && idadePaciente(appt.patients?.birth_date) && <InfoCard label="Idade" value={idadePaciente(appt.patients?.birth_date)} />}
           {appt.arrived_at && <InfoCard label="Chegada" value={fmtTime(appt.arrived_at)} />}
           {appt.started_at && <InfoCard label="Início do atendimento" value={formatBrasilTime(appt.started_at)} />}
           {appt.finished_at && <InfoCard label="Fim do atendimento" value={formatBrasilTime(appt.finished_at)} />}
+          {detailClinicId && <PagamentoAtendimento clinicId={detailClinicId} appt={appt} canEdit={canEdit} />}
           {packageBadge && <InfoCard label="Pacote de sessões" value={`${packageBadge.label} · ${packageBadge.packageName}`} fullWidth />}
           {packageBadge && <InfoCard label="Saldo do pacote" value={`${packageBadge.remaining} ${packageBadge.remaining === 1 ? 'sessão restante' : 'sessões restantes'}`} />}
           {appt.booked_online && <InfoCard label="Origem" value="Agendamento online (marcado pelo paciente)" fullWidth />}
           {appt.series_id && <InfoCard label="Série" value={appt.series_index ? `Consulta ${appt.series_index} da série` : 'Consulta recorrente'} />}
           {appt.extra_slot_reason && <InfoCard label="Encaixe fora da escala" value={appt.extra_slot_reason} fullWidth />}
-          {appt.notes && <InfoCard label="Observações" value={appt.notes} fullWidth />}
         </div>
         {packageBadge?.low && <p className={styles.pkgWarn} role="status">{packageBadge.low}. Avise o paciente para renovar o pacote.</p>}
 
@@ -868,7 +922,7 @@ function AgendaContent() {
     const found = agendaData.appointments.find(x => x.id === consultaParam)
     if (found) { show(found); return }
     const notFound = () => showToast('error', 'Não encontramos essa consulta. Ela pode ter sido removida.')
-    supabase.from('appointments').select('*, patients(id, name, phone, pet_name), professionals(id, name)')
+    supabase.from('appointments').select('*, patients(id, name, phone, pet_name, birth_date), professionals(id, name)')
       .eq('id', consultaParam).eq('clinic_id', clinic.id).maybeSingle()
       .then(({ data }) => {
         const a = data as Appointment | null
@@ -1097,7 +1151,7 @@ function AgendaContent() {
     const timer = setTimeout(async () => {
       const { data, error } = await supabase
         .from('patients')
-        .select('id, name, phone, pet_name')
+        .select('id, name, phone, pet_name, birth_date')
         .eq('clinic_id', clinicId)
         .eq('is_active', true)
         .or(patientSearchOr(q))
@@ -1190,7 +1244,7 @@ function AgendaContent() {
           // no Mês a célula é estreita: só o primeiro nome
           : viewMode === 'mes' ? (a.patients?.pet_name?.trim() || a.patients?.name || 'Paciente').split(' ')[0] : `${a.patients ? petLabel(a.patients) : 'Paciente'} — ${a.procedure_name ?? 'Consulta'}${packageBadgeOf(a) ? ` (${packageBadgeOf(a)!.label.replace('Sessão ', '')})` : ''}`,
         start, end,
-        classNames: [`ev-${a.status ?? 'agendado'}`],
+        classNames: [`ev-${a.status ?? 'agendado'}`, ...(a.notes && a.status !== 'bloqueado' ? ['ev-has-note'] : [])],
         startEditable: a.status !== 'bloqueado' && a.status !== 'concluido' && a.status !== 'arrived' && a.status !== 'in_progress',
         extendedProps: { appt: a },
       }
@@ -1935,7 +1989,7 @@ function AgendaContent() {
 
   // aviso de cadastro parecido: seleciona o paciente que já existe no agendamento, em vez de criar outro
   async function useExistingPatient(m: DuplicateMatch) {
-    const { data } = await supabase.from('patients').select('id, name, phone, pet_name').eq('id', m.id).maybeSingle()
+    const { data } = await supabase.from('patients').select('id, name, phone, pet_name, birth_date').eq('id', m.id).maybeSingle()
     const row = (data as Patient | null) ?? ({ id: m.id, name: m.name, phone: null } as Patient)
     setPatients(prev => prev.some(p => p.id === row.id) ? prev : [...prev, row].sort((a, b) => a.name.localeCompare(b.name)))
     setForm(prev => ({ ...prev, patient_id: row.id, package_id: prev.patient_id === row.id ? prev.package_id : '' }))
@@ -2728,6 +2782,7 @@ function AgendaContent() {
                             )}
                             <strong className={styles.lrCardName}>{a.patients ? petLabel(a.patients) : '-'}</strong>
                             <span className={styles.lrCardProc}>{a.procedure_name ?? 'Consulta'}</span>
+                            {a.notes && <span className={styles.lrCardNote} title={a.notes}>{a.notes}</span>}
                             <div className={styles.lrCardFoot}>
                               {a.professionals?.name && (
                                 <>
@@ -2795,6 +2850,10 @@ function AgendaContent() {
             onStart={canAttend ? startAttendance : undefined}
             onOpenProntuario={canViewProntuario ? openProntuario : undefined}
             starting={startingId === selected.id}
+                  onNotesSaved={(id, notes) => {
+                    setAppointments(prev => prev.map(a => a.id === id ? { ...a, notes } : a))
+                    setSelected(prev => prev && prev.id === id ? { ...prev, notes } : prev)
+                  }}
                   onPhoneAdded={(patientId, phone) => {
                     setAppointments(prev => prev.map(a =>
                       a.patient_id === patientId && a.patients
@@ -2842,6 +2901,10 @@ function AgendaContent() {
             onStart={canAttend ? startAttendance : undefined}
             onOpenProntuario={canViewProntuario ? openProntuario : undefined}
             starting={startingId === selected.id}
+            onNotesSaved={(id, notes) => {
+              setAppointments(prev => prev.map(a => a.id === id ? { ...a, notes } : a))
+              setSelected(prev => prev && prev.id === id ? { ...prev, notes } : prev)
+            }}
             onPhoneAdded={(patientId, phone) => {
               setAppointments(prev => prev.map(a =>
                 a.patient_id === patientId && a.patients
@@ -2987,6 +3050,7 @@ function AgendaContent() {
               <input
                 className={`${styles.patientSearch}${form.patient_id ? ` ${styles.patientSearchSelected}` : ''}`}
                 placeholder="Nome, telefone ou CPF do paciente..."
+                aria-label="Buscar paciente por nome, telefone ou CPF"
                 value={patientSearch}
                 autoComplete="off"
                 onChange={e => {
@@ -3017,7 +3081,10 @@ function AgendaContent() {
                         <span className={styles.patientDropInitial}>
                           {(p.pet_name?.trim() || p.name).split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase()}
                         </span>
-                        <span>{petLabel(p)}{p.phone ? <small style={{ display: 'block', opacity: 0.7, fontSize: 12 }}>{p.phone}</small> : null}</span>
+                        <span>{petLabel(p)}{(() => {
+                          const detail = [p.phone, p.pet_name?.trim() ? '' : idadePaciente(p.birth_date)].filter(Boolean).join(' · ')
+                          return detail ? <small style={{ display: 'block', opacity: 0.7, fontSize: 12 }}>{detail}</small> : null
+                        })()}</span>
                       </button>
                     ))}
                   {patientOptions.length === 0 && (
@@ -3305,7 +3372,13 @@ function AgendaContent() {
           )
         })()}
 
-        {/* ── Mais detalhes: duração, status e observações ── */}
+        {/* ── Observações ficam à vista: a recepção anota plano do paciente, tipo de exame etc. ── */}
+        <div className={f.field}>
+          <label htmlFor="appt-form-notes">Observações</label>
+          <textarea id="appt-form-notes" rows={2} value={form.notes} onChange={e => setForm(p => ({ ...p, notes: e.target.value }))} placeholder="Ex.: paciente do plano, tipo de exame" />
+        </div>
+
+        {/* ── Mais detalhes: duração, status e link da teleconsulta ── */}
         <button
           type="button"
           className={styles.moreToggle}
@@ -3348,10 +3421,6 @@ function AgendaContent() {
                 <span className={f.hint}>Cole o link de Meet, Zoom ou outro, ou gere uma sala. Depois é só copiar ou enviar por WhatsApp no detalhe do agendamento.</span>
               </div>
             )}
-            <div className={f.field}>
-              <label>Observações</label>
-              <textarea rows={3} value={form.notes} onChange={e => setForm(p => ({ ...p, notes: e.target.value }))} placeholder="Informações adicionais..." />
-            </div>
           </>
         )}
         {gcalConnected && (

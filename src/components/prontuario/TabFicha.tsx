@@ -19,6 +19,7 @@ import { usePetExtraColumns } from '@/lib/pacientes/petColumns'
 import { medicoExtrasKey, medicoSelectValue } from '@/lib/medico/subspecialty'
 import { calcBmi, bmiSummary, calcGestation, gestationSummary } from '@/lib/medico/clinicalCalc'
 import { hojeBrasil } from '@/lib/brasilDate'
+import { idadePaciente } from '@/lib/idadePaciente'
 import { registrarPesoDaFicha } from '@/lib/vet/storage'
 import { getSpecialtyConfig, CLINIC_TYPE_LABELS } from '@/lib/specialtyConfig'
 import { SelectMenu } from '@/components/ui/SelectMenu'
@@ -465,6 +466,9 @@ export function TabFicha({ patient, record, clinic, clinicId, onSaved, onDraftCh
           <div className={styles.field}>
             <label>Data de Nascimento</label>
             <DateInput value={patientInfo['p-nasc'] ?? ''} onChange={v => setP('p-nasc', v)} />
+            {idadePaciente(dateBRToISO(patientInfo['p-nasc'] ?? '')) && (
+              <small style={{ color: 'var(--text-secondary)', fontSize: '0.75rem' }} role="status">Idade: {idadePaciente(dateBRToISO(patientInfo['p-nasc'] ?? ''))}</small>
+            )}
           </div>
 
           <div className={styles.field}>

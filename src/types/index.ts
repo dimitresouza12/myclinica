@@ -172,7 +172,7 @@ export interface Appointment {
   meeting_url?: string | null
   // marcado pelo paciente no link público /agendar/<slug> (migration 20261128_agendamento_online.sql; ausente até ela ser aplicada)
   booked_online?: boolean
-  patients?: Pick<Patient, 'id' | 'name' | 'phone'> & { pet_name?: string | null }
+  patients?: Pick<Patient, 'id' | 'name' | 'phone'> & { pet_name?: string | null; birth_date?: string | null }
   clinic_users?: Pick<ClinicUser, 'id' | 'display_name'>
   professionals?: Pick<Professional, 'id' | 'name'>
   procedures?: Pick<Procedure, 'id' | 'name' | 'price'>
@@ -251,6 +251,8 @@ export interface FinancialRecord {
   total_amount: number | null
   discount_percent: number | null
   payment_method: string | null
+  // Pagamento dividido ([{method, amount}]); só preenchido quando payment_method = 'misto'.
+  payment_parts?: { method: string; amount: number }[] | null
   // Nome do convênio faturado — só relevante quando payment_method = 'convenio'.
   convenio: string | null
   installments: unknown[] | null

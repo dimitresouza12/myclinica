@@ -9,6 +9,7 @@ import {
   addDays, appointmentsByDay, attendance, lastDays, monthToDate, patientsSeries, revenueByDay,
   weekConfirmation, weekDays, WEEKDAY_SHORT, type Attendance,
 } from '@/lib/dashboard/metrics'
+import { recordPaymentParts } from '@/lib/pagamento'
 import type { Professional, Procedure, Appointment, Patient, StockItem, StockMovement, FinancialRecord, PatientCredit } from '@/types'
 
 // Busca TODOS (ativos + inativos) para que dados históricos sejam resolvidos.
@@ -167,7 +168,7 @@ export function useDashboardData(clinicId: string | undefined) {
         supabase.from('appointments').select('id', { count: 'exact', head: true }).eq('clinic_id', clinicId).eq('status', 'agendado'),
         supabase.from('financial_records').select('total_amount, type, created_at, patient_id, procedure_id').eq('clinic_id', clinicId).gte('created_at', sixMonthsAgo),
         supabase.from('patients').select('id', { count: 'exact', head: true }).eq('clinic_id', clinicId).eq('is_active', true).gte('created_at', startOfMonth),
-        supabase.from('financial_records').select('id, total_amount, payment_method, appointment_id, patient_id').eq('clinic_id', clinicId).eq('type', 'receita').gte('created_at', startOfDay).lte('created_at', endOfDay),
+        supabase.from('financial_records').select('id, total_amount, payment_method, payment_parts, appointment_id, patient_id').eq('clinic_id', clinicId).eq('type', 'receita').gte('created_at', startOfDay).lte('created_at', endOfDay),
         supabase.from('appointments').select('status').eq('clinic_id', clinicId).neq('status', 'bloqueado').gte('scheduled_at', startOfMonth).lte('scheduled_at', endOfMonth),
         supabase.from('procedures').select('id, category').eq('clinic_id', clinicId),
         supabase.from('appointments').select('id, patient_id, status, scheduled_at, patients(name, phone)').eq('clinic_id', clinicId).neq('status', 'bloqueado').gte('scheduled_at', twoHundredDaysAgo).order('scheduled_at', { ascending: false }),
@@ -186,12 +187,12 @@ export function useDashboardData(clinicId: string | undefined) {
         .filter(a => a.status === 'agendado' || a.status === 'confirmado')
         .reduce((s, a) => s + (a.procedure_price ?? 0), 0)
 
-      const todayFin = (todayFinRes.data ?? []) as Pick<FinancialRecord, 'id' | 'total_amount' | 'payment_method' | 'appointment_id' | 'patient_id'>[]
+      const todayFin = (todayFinRes.data ?? []) as Pick<FinancialRecord, 'id' | 'total_amount' | 'payment_method' | 'payment_parts' | 'appointment_id' | 'patient_id'>[]
       const recebido = todayFin.filter(r => r.payment_method != null).reduce((s, r) => s + (r.total_amount ?? 0), 0)
       const porFormaMap = new Map<string, number>()
       for (const r of todayFin) {
-        if (r.payment_method == null) continue
-        porFormaMap.set(r.payment_method, (porFormaMap.get(r.payment_method) ?? 0) + (r.total_amount ?? 0))
+        // pagamento dividido entra em cada forma com a sua parte
+        for (const part of recordPaymentParts(r)) porFormaMap.set(part.method, (porFormaMap.get(part.method) ?? 0) + part.amount)
       }
       const porForma = [...porFormaMap.entries()].map(([method, total]) => ({ method, total })).filter(x => x.total > 0).sort((a, b) => b.total - a.total)
       const aReceberRecords = todayFin.filter(r => r.payment_method == null)
@@ -441,7 +442,7 @@ export function useAgendaData(clinicId: string | undefined, scopeProfessionalId:
         const PAGE = 1000
         const out: Appointment[] = []
         for (let from = 0; from < PAGE * 20; from += PAGE) {
-          let q = supabase.from('appointments').select('*, patients(id, name, phone, pet_name), professionals(id, name)').eq('clinic_id', clinicId).gte('scheduled_at', threeMonthsAgo.toISOString()).order('scheduled_at', { ascending: true }).order('id', { ascending: true })
+          let q = supabase.from('appointments').select('*, patients(id, name, phone, pet_name, birth_date), professionals(id, name)').eq('clinic_id', clinicId).gte('scheduled_at', threeMonthsAgo.toISOString()).order('scheduled_at', { ascending: true }).order('id', { ascending: true })
           if (scopeProfessionalId) q = q.or(`professional_id.eq.${scopeProfessionalId},and(professional_id.is.null,status.eq.bloqueado)`)
           const { data, error } = await q.range(from, from + PAGE - 1)
           if (error) break
@@ -454,7 +455,7 @@ export function useAgendaData(clinicId: string | undefined, scopeProfessionalId:
       const sinceConf = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
       const [appointments, patRes, confRes] = await Promise.all([
         fetchAppointments(),
-        fetchAllRows<Patient>(() => supabase.from('patients').select('id, name, phone, pet_name').eq('clinic_id', clinicId).eq('is_active', true).order('name').order('id')),
+        fetchAllRows<Patient>(() => supabase.from('patients').select('id, name, phone, pet_name, birth_date').eq('clinic_id', clinicId).eq('is_active', true).order('name').order('id')),
         supabase.from('appointment_confirmations')
           .select('appointment_id, kind, status, sent_at, answered_at, error, created_at')
           .eq('clinic_id', clinicId).gte('appointment_at', sinceConf),

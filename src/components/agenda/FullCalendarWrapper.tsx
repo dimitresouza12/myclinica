@@ -116,6 +116,11 @@ const FullCalendarWrapper = forwardRef<FullCalendarHandle, Props>(function FullC
         const id = arg.event.id
         if (id) onEventClick(id)
       }}
+      // consulta com observação: o texto aparece ao passar o mouse (a marca visual vem da classe ev-has-note)
+      eventDidMount={arg => {
+        const appt = arg.event.extendedProps?.appt as { notes?: string | null; status?: string } | undefined
+        if (appt?.notes && appt.status !== 'bloqueado') arg.el.title = `${arg.event.title}\nObs.: ${appt.notes}`
+      }}
       datesSet={(arg: DatesSetArg) => {
         onTitleChange?.(arg.view.title)
         onRangeChange?.(arg.view.currentStart, arg.view.currentEnd)

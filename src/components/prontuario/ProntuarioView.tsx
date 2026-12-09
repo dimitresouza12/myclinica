@@ -1,4 +1,5 @@
 'use client'
+import { idadePaciente } from '@/lib/idadePaciente'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import dynamic from 'next/dynamic'
@@ -420,7 +421,7 @@ export function ProntuarioView({ patient, clinic }: Props) {
           </button>
           <div className={styles.headText}>
             <h1 className={styles.title}>{patient.name}</h1>
-            <p className={styles.subtitle}>Prontuário</p>
+            <p className={styles.subtitle}>{['Prontuário', patient.pet_name?.trim() ? '' : idadePaciente(patient.birth_date)].filter(Boolean).join(' · ')}</p>
           </div>
           <div className={styles.actions}>
             {/* Link mágico do paciente (plano, vacinas, consultas, assinatura de termos). Fora da demonstração. */}

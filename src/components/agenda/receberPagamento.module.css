@@ -1,0 +1,73 @@
+.wrap { display: flex; flex-direction: column; gap: 16px; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 0.84rem; color: var(--text-secondary); }
+.label { font-size: 0.84rem; color: var(--text-secondary); }
+.hint { font-size: 0.76rem; color: var(--st-warn, #B45309); }
+.rows { display: flex; flex-direction: column; gap: 8px; }
+.row { display: flex; align-items: center; gap: 8px; }
+.row select {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+}
+.money {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+.row .money { width: 130px; flex: 0 0 130px; text-align: right; }
+.rest {
+  width: 130px;
+  flex: 0 0 130px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 10px;
+  border: 1px dashed var(--border-color);
+  border-radius: 8px;
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.restBad { border-color: var(--st-danger, #B91C1C); color: var(--st-danger, #B91C1C); }
+.remove {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.78rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.add {
+  align-self: flex-start;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--brand-primary-dark, #0F766E);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.error { margin: 0; font-size: 0.8rem; color: var(--st-danger, #B91C1C); }
+@media (max-width: 480px) {
+  .row { flex-wrap: wrap; }
+  .row select { flex: 1 1 100%; }
+  .row .money, .rest { flex: 1 1 0; width: auto; }
+}

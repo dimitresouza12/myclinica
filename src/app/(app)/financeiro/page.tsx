@@ -9,6 +9,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useAuthStore } from '@/store/auth'
 import { formatDate, formatCurrency, formatMonthLabel } from '@/lib/utils'
 import { printRecibo, PAYMENT_METHOD_LABELS } from '@/lib/print'
+import { formatPaymentParts, paymentMethodSummary, scaleParts } from '@/lib/pagamento'
 import { audit } from '@/lib/audit'
 import { useFinanceiroData, useProcedures, useClinicReceivers } from '@/hooks/useClinicData'
 import { mergeSpecialtyConfigs } from '@/lib/specialtyConfig'
@@ -318,6 +319,7 @@ function FinanceiroContent() {
       procedure_id: form.type === 'receita' ? (form.procedure_id || null) : null,
       total_amount: parseFloat(form.total_amount) || 0,
       payment_method: form.payment_method,
+      payment_parts: form.payment_method === 'misto' ? scaleParts(original?.payment_parts, parseFloat(form.total_amount) || 0) : null,
       // Só grava convênio se a forma de pagamento realmente for convênio —
       // evita ficar com convênio "fantasma" numa receita que virou PIX depois.
       convenio: form.payment_method === 'convenio' ? (form.convenio.trim() || null) : null,
@@ -614,7 +616,7 @@ function FinanceiroContent() {
                       <td data-label="Paciente" className={t.muted}>{r.patients?.name ?? '-'}</td>
                       <td data-label="Data" className={t.muted}>{formatDate(r.created_at, true)}</td>
                       <td data-label="Método" className={t.muted}>
-                        {r.payment_method === 'convenio' && r.convenio ? `Convênio: ${r.convenio}` : (PAYMENT_METHOD_LABELS[r.payment_method ?? ''] ?? r.payment_method ?? '-')}
+                        {r.payment_method === 'convenio' && r.convenio ? `Convênio: ${r.convenio}` : r.payment_method === 'misto' ? paymentMethodSummary(r.payment_method, r.payment_parts) : (PAYMENT_METHOD_LABELS[r.payment_method ?? ''] ?? r.payment_method ?? '-')}
                       </td>
                       <td data-label="Recebido por" className={t.muted}>
                         {!isIn ? '-' : r.received_by ? (receiverNames[r.received_by] ?? 'Outro usuário') : 'Não informado'}
@@ -748,8 +750,12 @@ function FinanceiroContent() {
               { value: 'cartao_debito', label: 'Cartão de Débito' },
               { value: 'convenio', label: 'Convênio' },
               { value: 'outro', label: 'Outro' },
+              ...(form.payment_method === 'misto' ? [{ value: 'misto', label: 'Misto (pagamento dividido)' }] : []),
             ]}
           />
+          {form.payment_method === 'misto' && (
+            <p className={f.hint}>{formatPaymentParts(records.find(r => r.id === editingId)?.payment_parts ?? [])}. Alterar o valor mantém a proporção entre as formas; para mudar a divisão, use Receber pagamento na Agenda.</p>
+          )}
         </div>
         {form.type === 'receita' && (
           <div className={f.field}>
