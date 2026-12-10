@@ -11,6 +11,7 @@ import { TopBar } from '@/components/layout/TopBar'
 import { SystemAlertBanner } from '@/components/layout/SystemAlertBanner'
 import { ImpersonationBanner } from '@/components/layout/ImpersonationBanner'
 import { PaymentLateBanner } from '@/components/layout/PaymentLateBanner'
+import { WhatsAppDownBanner } from '@/components/layout/WhatsAppDownBanner'
 import { ToastContainer } from '@/components/ui/Toast'
 import { ConfirmDialogContainer } from '@/components/ui/ConfirmDialog'
 import { SpecialtyPickerModal } from '@/components/demo/SpecialtyPickerModal'
@@ -259,6 +260,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <div className={styles.content}>
         <ImpersonationBanner />
         <PaymentLateBanner />
+        <WhatsAppDownBanner />
         <SystemAlertBanner />
         <TopBar onMenuToggle={() => setSidebarOpen((v) => !v)} />
         {/* key={clinic.id} força remount completo das páginas quando a clínica muda,

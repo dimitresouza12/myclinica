@@ -1,0 +1,25 @@
+.banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+  padding: 0.6rem 1.5rem;
+  border-bottom: 1px solid #FECACA;
+  background: #FEF2F2;
+  color: #991B1B;
+  font-size: 0.85rem;
+  font-weight: 500;
+  flex-shrink: 0;
+}
+.icon { display: inline-flex; flex-shrink: 0; }
+.msg { flex: 1 1 240px; line-height: 1.4; }
+.action {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  font-weight: 700;
+  color: #991B1B;
+  text-decoration: underline;
+}
+@media (min-width: 769px) { .action { min-height: 32px; } }
